@@ -1,5 +1,5 @@
-//! Pure state machine, timing presets, and stacked layout geometry for the top notification island.
-use crate::config::{Edge, IslandSize, IslandSpeed};
+//! Pure state machine, timing presets, and stacked layout geometry for floating notifications.
+use crate::config::{Edge, IslandSize, MotionSpeed};
 use crate::{rect, Rect};
 use std::time::Duration;
 
@@ -35,9 +35,9 @@ pub struct SpeedProfile {
 }
 
 impl SpeedProfile {
-    pub fn of(speed: IslandSpeed) -> Self {
+    pub fn of(speed: MotionSpeed) -> Self {
         match speed {
-            IslandSpeed::Fast => Self {
+            MotionSpeed::Snappy => Self {
                 drop_in: Duration::from_millis(240),
                 collapse: Duration::from_millis(260),
                 exit: Duration::from_millis(220),
@@ -49,7 +49,7 @@ impl SpeedProfile {
                 liquid_omega: 25.0,
                 liquid_zeta: 0.68,
             },
-            IslandSpeed::Smooth => Self {
+            MotionSpeed::Normal => Self {
                 drop_in: Duration::from_millis(360),
                 collapse: Duration::from_millis(400),
                 exit: Duration::from_millis(320),
@@ -61,7 +61,7 @@ impl SpeedProfile {
                 liquid_omega: 18.5,
                 liquid_zeta: 0.62,
             },
-            IslandSpeed::UltraSmooth => Self {
+            MotionSpeed::Relaxed => Self {
                 drop_in: Duration::from_millis(480),
                 collapse: Duration::from_millis(520),
                 exit: Duration::from_millis(420),
@@ -79,7 +79,7 @@ impl SpeedProfile {
 
 impl Phase {
     /// Next stage in the lifecycle, and how long that next stage runs.
-    pub fn next(self, hold: Duration, speed: IslandSpeed) -> Option<(Phase, Duration)> {
+    pub fn next(self, hold: Duration, speed: MotionSpeed) -> Option<(Phase, Duration)> {
         let p = SpeedProfile::of(speed);
         match self {
             Phase::DropIn => Some((Phase::Expanded, hold)),
@@ -192,18 +192,18 @@ mod tests {
     #[test]
     fn phases_advance_in_order() {
         let hold = Duration::from_secs(6);
-        let p = SpeedProfile::of(IslandSpeed::Smooth);
-        assert_eq!(Phase::DropIn.next(hold, IslandSpeed::Smooth), Some((Phase::Expanded, hold)));
-        assert_eq!(Phase::Expanded.next(hold, IslandSpeed::Smooth), Some((Phase::Collapse, p.collapse)));
-        assert_eq!(Phase::Collapse.next(hold, IslandSpeed::Smooth), Some((Phase::Exit, p.exit)));
-        assert_eq!(Phase::Exit.next(hold, IslandSpeed::Smooth), None);
+        let p = SpeedProfile::of(MotionSpeed::Normal);
+        assert_eq!(Phase::DropIn.next(hold, MotionSpeed::Normal), Some((Phase::Expanded, hold)));
+        assert_eq!(Phase::Expanded.next(hold, MotionSpeed::Normal), Some((Phase::Collapse, p.collapse)));
+        assert_eq!(Phase::Collapse.next(hold, MotionSpeed::Normal), Some((Phase::Exit, p.exit)));
+        assert_eq!(Phase::Exit.next(hold, MotionSpeed::Normal), None);
     }
 
     #[test]
-    fn speed_profiles_are_ordered_fast_to_ultra_smooth() {
-        let fast = SpeedProfile::of(IslandSpeed::Fast);
-        let smooth = SpeedProfile::of(IslandSpeed::Smooth);
-        let ultra = SpeedProfile::of(IslandSpeed::UltraSmooth);
+    fn speed_profiles_are_ordered_snappy_to_relaxed() {
+        let fast = SpeedProfile::of(MotionSpeed::Snappy);
+        let smooth = SpeedProfile::of(MotionSpeed::Normal);
+        let ultra = SpeedProfile::of(MotionSpeed::Relaxed);
         assert!(fast.drop_in < smooth.drop_in && smooth.drop_in < ultra.drop_in);
         assert!(fast.expand_omega > smooth.expand_omega && smooth.expand_omega > ultra.expand_omega);
     }

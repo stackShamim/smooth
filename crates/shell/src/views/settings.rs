@@ -478,6 +478,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.quiet_shared",
             "alerts.in_pill",
             "alerts.card",
+            "alerts.ring",
+            "alerts.island_size",
             "alerts.only_ours",
             "alerts.flashing",
             "alerts.screen",
@@ -1189,38 +1191,37 @@ fn alerts(l: &mut List) {
     l.section(tr("Notifications"));
     l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
     l.toggle(tr("Quiet while the screen is shared"), tr("Or recorded, or shown the same by a projector"), cfg.alerts.quiet_shared, |c| c.alerts.quiet_shared ^= true);
-    let places = [(tr("Off"), None), (tr("Pill"), Some(Corner::Off)), ("↖", Some(Corner::TopLeft)), ("↗", Some(Corner::TopRight)), ("↙", Some(Corner::BottomLeft)), ("↘", Some(Corner::BottomRight))];
+    let places = [
+        (tr("Off"), None),
+        (tr("Pill"), Some(Corner::Off)),
+        (tr("Island"), Some(Corner::TopCenter)),
+        ("↖", Some(Corner::TopLeft)),
+        ("↗", Some(Corner::TopRight)),
+        ("↙", Some(Corner::BottomLeft)),
+        ("↘", Some(Corner::BottomRight)),
+    ];
     let place = cfg.alerts.in_pill.then_some(cfg.alerts.card);
     let set = |p: Option<Corner>| Rc::new(move |c: &mut Config| (c.alerts.in_pill, c.alerts.card) = (p.is_some(), p.unwrap_or(Corner::Off))) as Change;
-    l.pick(tr("Show new ones"), tr("In the pill or in a corner of the screen"), &places.map(|(name, p)| (name, p == place, set(p))));
+    l.pick(tr("Show new ones"), tr("In the pill, top island, or a corner of the screen"), &places.map(|(name, p)| (name, p == place, set(p))));
     if cfg.bar.all_screens {
         l.pick(tr("On which screen"), "", picks!(cfg.alerts.screen, alerts.screen; tr("All screens") => TellOn::All, tr("Main screen") => TellOn::Main, tr("The one in use") => TellOn::Used));
     }
     l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
-    l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);
-    l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
-    l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
-    l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
-    l.section(tr("Notification island"));
-    l.toggle(tr("Notification island"), tr("Animated island at the top of the screen"), cfg.alerts.island, |c| c.alerts.island ^= true);
-    if cfg.alerts.island {
+    if cfg.alerts.in_pill && cfg.alerts.card != Corner::Off {
+        l.toggle(tr("Countdown ring"), tr("Show a glowing countdown ring around the notification icon"), cfg.alerts.ring, |c| c.alerts.ring ^= true);
+    }
+    if cfg.alerts.in_pill && cfg.alerts.card == Corner::TopCenter {
         l.pick(
             tr("Island size"),
             "",
             picks!(cfg.alerts.island_size, alerts.island_size; tr("Auto") => IslandSize::Auto, tr("Small") => IslandSize::Small, tr("Normal") => IslandSize::Normal, tr("Large") => IslandSize::Large),
         );
-        l.pick(
-            tr("Show island on"),
-            "",
-            picks!(cfg.alerts.island_screen, alerts.island_screen; tr("Main screen") => IslandScreen::Main, tr("Active screen") => IslandScreen::Cursor, tr("Every screen") => IslandScreen::All),
-        );
-        l.pick(
-            tr("Animation speed"),
-            "",
-            picks!(cfg.alerts.island_speed, alerts.island_speed; tr("Fast") => IslandSpeed::Fast, tr("Smooth") => IslandSpeed::Smooth, tr("Ultra smooth") => IslandSpeed::UltraSmooth),
-        );
-        l.button(tr("Test notification"), "", tr("Send"), Act::TestNotification);
     }
+    l.button(tr("Test notification"), tr("Preview how new notifications look with your current settings"), tr("Send"), Act::TestNotification);
+    l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);
+    l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
+    l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+    l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
     l.section("T3 Code");
     l.pick(
         tr("Agents"),

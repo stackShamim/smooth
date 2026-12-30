@@ -1,14 +1,28 @@
-//! Top notification island: circular app-icon orb that expands into a pill with a glowing countdown ring.
+//! Unified floating notification renderer: animated top pill island (`Corner::TopCenter`)
+//! and stacked corner cards (`TopLeft` / `TopRight` / `BottomLeft` / `BottomRight`), both with
+//! optional glowing countdown rings and full inline action parity.
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::Corner;
 use smooth_core::i18n::tr;
 use smooth_core::island::Metrics;
 use smooth_core::rect;
 
+pub const CORNER_GAP: f32 = 10.0;
+
+pub fn is_island(st: &State) -> bool {
+    st.floating_card() == Some(Corner::TopCenter)
+}
+
 pub fn metrics(st: &State, bar_top: bool) -> Metrics {
     let strip = if bar_top { crate::layout::strip(st) } else { 0.0 };
     Metrics::new(st.cfg.alerts.island_size, st.cfg.bar.edge, strip)
+}
+
+/// Center `(cx, cy)` and radius `r` of the countdown ring on a corner card (`note.rs` icon at 16,16,36,36).
+pub fn corner_ring_bounds() -> (f32, f32, f32) {
+    (34.0, 34.0, 22.0)
 }
 
 pub fn pill_width(ni: &NotifIsland, sh: &Shared, ctx: Ctx, m: Metrics) -> f32 {
@@ -17,14 +31,19 @@ pub fn pill_width(ni: &NotifIsland, sh: &Shared, ctx: Ctx, m: Metrics) -> f32 {
     let body = n.body.replace('\n', " · ");
     let title_w = sh.measure(title, 13.5 * m.factor, 600, None).0;
     let body_w = sh.measure(&body, 12.5 * m.factor, 400, None).0;
-    m.pill_width(title_w.max(body_w) + 2.0, ctx.w)
+    let action_w = super::note::extra(sh, &ni.toast).map_or(0.0, |e| e.3 + 10.0) + if matches!(ni.toast.to, To::File(_)) { 34.0 } else { 0.0 };
+    m.pill_width(title_w.max(body_w) + 2.0 + action_w, ctx.w)
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, seq: u64) -> (f32, f32) {
-    let m = metrics(st, false);
     let Some(ni) = st.notif_islands.iter().find(|i| i.seq == seq) else {
+        let m = metrics(st, false);
         return (m.orb, m.orb);
     };
+    if !is_island(st) {
+        return super::note::size_toast(sh, &ni.toast);
+    }
+    let m = metrics(st, false);
     let pw = pill_width(ni, sh, ctx, m);
     let (r, _) = m.shape(ni.phase, ctx.w, pw);
     (r.w, r.h)
@@ -58,24 +77,14 @@ pub fn ring_color(st: &State, n: &smooth_platform::notify::Note) -> smooth_core:
     st.pal.accent
 }
 
-fn draw_icon(ui: &mut Ui, n: &smooth_platform::notify::Note, r: smooth_core::Rect, icon: f32) {
-    let c = ui.c;
-    let ir = r.center(icon, icon);
-    if let Some((b, round)) = n.face.as_ref().and_then(|f| Some((ui.st.icon(&format!("{}{}", crate::icons::FACE, f.path))?, f.round))) {
-        ui.p.image(&b, ir, if round { ir.h / 2.0 } else { ir.h * 0.26 }, 1.0);
-        return;
-    }
-    match smooth_core::color::Color::parse(&n.body) {
-        _ if !n.aumid.is_empty() => ui.picture(&IconRef::App(ui.st.sender(n)), ir),
-        Some(picked) => ui.p.fill(r.center(icon * 0.88, icon * 0.88), icon * 0.28, picked),
-        None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(icon * 0.82, icon * 0.82)),
-        None => ui.p.icon(g::BELL, r, icon * 0.62, c.dim),
-    }
-}
-
 pub fn draw(ui: &mut Ui, seq: u64) {
     let (st, c) = (ui.st, ui.c);
-    let Some(ni) = st.notif_islands.iter().find(|i| i.seq == seq) else { return };
+    let Some(ni) = st.notif_islands.iter().find(|i| i.seq == seq).cloned() else { return };
+    if !is_island(st) {
+        super::note::draw_toast(ui, &ni.toast, Act::IslandDismiss(seq));
+        return;
+    }
+
     let n = &ni.toast.note;
     let a = ui.p.area();
     let m = metrics(st, false);
@@ -94,18 +103,29 @@ pub fn draw(ui: &mut Ui, seq: u64) {
     s.detail = tr("Notifications").into();
 
     if ni.phase.is_orb() {
-        draw_icon(ui, n, a, m.icon);
+        super::note::face(ui, &ni.toast, a);
         return;
     }
 
     let (rcx, rcy, rr) = m.ring_bounds();
     let icon_box = rect(rcx - rr, rcy - rr, rr * 2.0, rr * 2.0);
-    draw_icon(ui, n, icon_box, m.icon);
+    super::note::face(ui, &ni.toast, icon_box);
 
     let gap = (13.0 * m.factor).round();
-    let pad_right = (20.0 * m.factor).round();
+    let mut right_edge = a.w - (16.0 * m.factor).round();
+    if let Some((label, name, extra_act, w)) = super::note::extra(ui.p.shared(), &ni.toast) {
+        let bx = right_edge - w;
+        ui.button(rect(bx, ((a.h - 28.0) / 2.0).round(), w, 28.0), None, &label, Kind::Normal, extra_act).label = name.into();
+        right_edge = bx - 10.0;
+    }
+    if let To::File(p) = &ni.toast.to {
+        let bx = right_edge - 28.0;
+        ui.icon_button(rect(bx, ((a.h - 28.0) / 2.0).round(), 28.0, 28.0), g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()));
+        right_edge = bx - 6.0;
+    }
+
     let tx = icon_box.right() + gap;
-    let tw = (a.w - tx - pad_right).max(0.0);
+    let tw = (right_edge - tx).max(0.0);
     if tw > 8.0 {
         let title = if n.title.is_empty() { &n.app } else { &n.title };
         let body = n.body.replace('\n', " · ");

@@ -1453,10 +1453,13 @@ impl State {
     pub fn tells(&self, monitor: isize) -> bool {
         self.told_on.is_none_or(|m| m == monitor)
     }
-    /// The corner of that screen that has a card for the newest notification now.
-    pub fn card(&self, monitor: isize) -> Option<Corner> {
-        let there = self.tells(monitor) && self.toast.as_ref().is_some_and(|t| t.until > Instant::now());
-        Some(self.cfg.alerts.card).filter(|c| there && *c != Corner::Off)
+    /// The floating notification placement (Island or Corner), if enabled.
+    pub fn floating_card(&self) -> Option<Corner> {
+        Some(self.cfg.alerts.card).filter(|c| self.cfg.alerts.in_pill && *c != Corner::Off)
+    }
+    /// Legacy single-card slot (`Slot::Note`). Floating modes are rendered by the unified stack.
+    pub fn card(&self, _monitor: isize) -> Option<Corner> {
+        None
     }
     /// What the pill of that screen shows.
     pub fn pill(&self, monitor: isize) -> Pill {
@@ -1476,7 +1479,7 @@ impl State {
     /// What it shows when that moment is over.
     pub fn pill_below(&self, monitor: isize) -> Pill {
         let now = Instant::now();
-        let toast = (!self.cfg.alerts.island).then(|| self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off)).flatten();
+        let toast = (self.floating_card().is_none()).then(|| self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor))).flatten();
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if shot.is_some() && shot > toast {
             // Of these two whichever came last.
@@ -1825,9 +1828,9 @@ pub mod tests {
         st.toast = Some(Toast { note, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
         assert!(st.pill(1) == Pill::Toast && st.card(1).is_none());
         st.cfg.alerts.card = Corner::TopRight;
-        assert!(st.pill(1) == Pill::Idle && st.card(1) == Some(Corner::TopRight));
+        assert!(st.pill(1) == Pill::Idle && st.floating_card() == Some(Corner::TopRight));
         st.told_on = Some(2);
-        assert_eq!([st.card(1), st.card(2)], [None, Some(Corner::TopRight)]);
+        assert_eq!([st.tells(1), st.tells(2)], [false, true]);
     }
     pub fn track(app: &str, playing: bool) -> os::media::Track {
         let (title, artist) = ("Northern Lights".into(), "The Quiet Hours".into());

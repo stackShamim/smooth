@@ -38,7 +38,7 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 | Slot | Feature | Winner Fork | Competing / Duplicate Forks | Cargo Flag | Status |
 |---|---|---|---|---|---|
 | `visual-liquid-glass` | D3D11 Liquid Glass / refraction (pick **1**) | `Aluokaking/smooth` (behind 0) *or* `Walifun/Smooth-U` (behind 5, 109★) | `RuslanAdyghe`, `123gg456atonix`, `basarersek`, `pmwork-personal`, `haxllo`, `verf1x`, `jing378`, `vietanh1109ab` | `feat-liquid-glass` | Planned |
-| `notif-top-island` | Animated top notification island w/ countdown ring | `Pancer101/smooth` (`2b18eae`) | `ahmedebaya`, `alessandroferraridev` | core | Ported — **Settings → Notifications → `Notification island`** *(default off; reveals size/screen/speed/Test)* |
+| `notif-top-island` | Unified notifications: `Island` (`TopCenter`) + stacked corners + optional `CountdownRing` + live preview on tap | `Pancer101/smooth` (`2b18eae`, unified w/ `0.7.1` `alerts`) | `ahmedebaya`, `alessandroferraridev` | core | Ported — **Settings → Notifications → `Show new ones` (`Off`/`Pill`/`Island`/`↖`/`↗`/`↙`/`↘`)**, `Countdown ring`, `Island size`, `Test notification` |
 | `telemetry-cpu-mem` | Colored stacked memory bar (+ per-core CPU queued) | `Agomy/smooth-extended` (`fe4b50a`, stacked memory bar) | `callmedinh-bmt`, `links-dev`, `mohmmed50`, `sTim1312` | core | Partial (Memory Bar Ported) — **Bar → `Memory` island** |
 | `hw-logitech-batt` | Logitech wireless & controller batteries | `AkiVonAkira/smooth` (`27aadf8`) | `pep287`, `hhormax`, `Falmz/Opal` | core | Ported — **Settings → Islands → `Batteries of devices`** *(reveals `Show percentages` when on)* |
 | `apps-recent-bt` | Zed/VS Code/RDP hover-expand recent + BT pairing | `wy122804912/smooth` (behind 0) | `aovkk02-spec`, `spankersq`, `t-aayu` | core | Planned |
@@ -106,9 +106,10 @@ All live bar/panel shots captured on the **main (primary) 1920×1080 screen** vi
 ![Stacked memory bar inside Memory panel](assets/verified/telemetry-cpu-mem/memory-panel.png)
 ![Primary bar showing Memory island](assets/verified/telemetry-cpu-mem/bar.png)
 
-### `notif-top-island` — Animated Top Notification Island & Stack
+### `notif-top-island` — Unified Top Island & Stacked Corner Notifications
 ![Single animated top notification island with glowing countdown ring](assets/verified/notif-top-island/island-single.png)
 ![Two stacked top notification islands with independent draining rings](assets/verified/notif-top-island/island-stack.png)
+![Three stacked bottom-right corner cards with glowing countdown rings](assets/verified/notif-top-island/corner-stack.png)
 
 ### `hw-logitech-batt` — Batteries of Devices
 ![Islands settings showing Batteries of devices](assets/verified/hw-logitech-batt/settings.jpg)

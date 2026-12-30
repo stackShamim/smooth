@@ -68,8 +68,8 @@ choice!(
     TellOn { All, Main, Used }
 );
 choice!(
-    /// The corner of the screen where notifications have a card of their own, if any.
-    Corner { Off, TopLeft, TopRight, BottomLeft, BottomRight }
+    /// Where floating notifications appear, if not inside the pill.
+    Corner { Off, TopCenter, TopLeft, TopRight, BottomLeft, BottomRight }
 );
 choice!(
     /// Which limit of an account stands for all of them.
@@ -165,14 +165,6 @@ choice!(Units { Celsius, Fahrenheit });
 choice!(
     /// Size of the top notification island. `Auto` follows the app's general size.
     IslandSize { Auto, Small, Normal, Large }
-);
-choice!(
-    /// Which screen shows the top notification island.
-    IslandScreen { Main, Cursor, All }
-);
-choice!(
-    /// Animation feel of the top notification island.
-    IslandSpeed { Smooth, Fast, UltraSmooth }
 );
 
 impl IslandSize {
@@ -1063,12 +1055,11 @@ pub struct Alerts {
     pub quiet_shared: bool,
     /// New ones show by themselves.
     pub in_pill: bool,
-    /// Show notifications in an animated island at the top of the screen.
-    pub island: bool,
+    /// Size of the top center notification island.
     pub island_size: IslandSize,
-    pub island_screen: IslandScreen,
-    pub island_speed: IslandSpeed,
-    /// On a card there instead of in the pill.
+    /// Show a glowing countdown ring around the notification icon.
+    pub ring: bool,
+    /// On a floating card or top island instead of in the pill.
     pub card: Corner,
     /// Keep the banners of Windows off the screen meanwhile.
     pub only_ours: bool,
@@ -1364,10 +1355,8 @@ impl Default for Alerts {
             do_not_disturb: false,
             quiet_shared: true,
             in_pill: true,
-            island: false,
             island_size: IslandSize::Auto,
-            island_screen: IslandScreen::Main,
-            island_speed: IslandSpeed::Smooth,
+            ring: true,
             card: Corner::Off,
             only_ours: false,
             flashing: false,
@@ -1497,7 +1486,7 @@ impl Config {
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
-        self.home.notifications || self.alerts.in_pill || self.alerts.island || self.alerts.codes
+        self.home.notifications || self.alerts.in_pill || self.alerts.codes
     }
     pub fn repair(&mut self) {
         // A language this version does not have, from a newer one or a typo, follows the system.

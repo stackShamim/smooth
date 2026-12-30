@@ -54,14 +54,19 @@ pub fn face(ui: &mut Ui, t: &Toast, r: Rect) {
     }
 }
 
-pub fn size(st: &State, sh: &Shared) -> (f32, f32) {
-    let body = st.toast.as_ref().map_or("", |t| &t.note.body);
+pub fn size_toast(sh: &Shared, t: &Toast) -> (f32, f32) {
+    let body = t.note.body.as_str();
     let h = if body.is_empty() { 0.0 } else { sh.measure(body, 12.5, 400, Some(WORDS)).1.min(MOST).ceil() + 1.0 };
     (W, TOP + h + 14.0)
 }
-pub fn draw(ui: &mut Ui) {
+pub fn size(st: &State, sh: &Shared) -> (f32, f32) {
+    match st.toast.as_ref() {
+        Some(t) => size_toast(sh, t),
+        None => (W, TOP + 14.0),
+    }
+}
+pub fn draw_toast(ui: &mut Ui, t: &Toast, dismiss: Act) {
     let (st, c, a) = (ui.st, ui.c, ui.p.area());
-    let Some(t) = &st.toast else { return };
     let n = &t.note;
     let (label, act) = whole(t);
     let s = ui.spot(a, &label, super::radius(st, &What::Note, (a.w, a.h)), act);
@@ -74,8 +79,12 @@ pub fn draw(ui: &mut Ui) {
     if let Some((label, name, act, w)) = extra(ui.p.shared(), t) {
         ui.button(rect(a.w - w - 14.0, a.h - 42.0, w, 28.0), None, &label, Kind::Normal, act).label = name.into();
     }
-    ui.icon_button(rect(a.w - 38.0, 8.0, 28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+    ui.icon_button(rect(a.w - 38.0, 8.0, 28.0, 28.0), g::CLOSE, tr("Dismiss"), dismiss);
     if let To::File(p) = &t.to {
         ui.icon_button(rect(a.w - 68.0, 8.0, 28.0, 28.0), g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()));
     }
+}
+pub fn draw(ui: &mut Ui) {
+    let Some(t) = ui.st.toast.clone() else { return };
+    draw_toast(ui, &t, Act::NoteDismiss(t.note.id));
 }

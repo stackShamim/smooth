@@ -881,9 +881,18 @@ impl Overlay {
         failed
     }
 
-    /// Synchronize animated top notification islands for this screen.
+    /// Synchronize unified floating notifications (`Corner::TopCenter` island and stacked corner cards).
     fn sync_notif_island(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
+        use smooth_core::config::Corner;
         use smooth_core::island::{Metrics, Phase, SpeedProfile};
+        let Some(corner) = st.floating_card() else {
+            let panels_kids = self.panels.Children()?;
+            for e in self.notif_islands.drain(..) {
+                let _ = panels_kids.Remove(&e.surface.glass.root);
+            }
+            return Ok(());
+        };
+        let is_island = corner == Corner::TopCenter;
         let active: Vec<&NotifIsland> = st.notif_islands.iter().filter(|i| i.shows_on(self.m.id)).collect();
         let active_seqs: Vec<u64> = active.iter().map(|i| i.seq).collect();
         let panels_kids = self.panels.Children()?;
@@ -901,30 +910,49 @@ impl Overlay {
         let sh = self.gfx.shared.clone();
         let bar_top = st.cfg.bar.edge == Edge::Top && self.side == Side::Here;
         let m = views::island::metrics(st, bar_top);
-        let profile = SpeedProfile::of(st.cfg.alerts.island_speed);
+        let profile = SpeedProfile::of(st.cfg.look.speed);
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let k = self.scale;
+        let top_corner = matches!(corner, Corner::TopLeft | Corner::TopRight);
+        let mut corner_y = 0.0f32;
 
         let mut next_entries = Vec::with_capacity(active.len());
         let mut old_entries = std::mem::take(&mut self.notif_islands);
         for (slot, ni) in active.into_iter().enumerate() {
-            let pw = views::island::pill_width(ni, &sh, self.ctx, m);
-            let (target_rect, _) = m.shape_at(ni.phase, self.ctx.w, pw, slot);
+            let target_rect = if is_island {
+                let pw = views::island::pill_width(ni, &sh, self.ctx, m);
+                m.shape_at(ni.phase, self.ctx.w, pw, slot).0
+            } else {
+                let card_sz = views::note::size_toast(&sh, &ni.toast);
+                let base = layout::corner(st, self.ctx, corner, card_sz);
+                let y = if top_corner { base.y + corner_y } else { base.y - corner_y };
+                corner_y += card_sz.1 + views::island::CORNER_GAP;
+                rect(base.x, y, card_sz.0, card_sz.1)
+            };
             let what = What::NotifIsland(ni.seq);
             let existing = old_entries.iter().position(|e| e.seq == ni.seq).map(|i| old_entries.remove(i));
             let created = existing.is_none();
             let mut entry = match existing {
                 Some(e) => e,
                 None => {
-                    let (start_rect, _) = if motion.reduced { (target_rect, target_rect.h / 2.0) } else { m.offscreen(self.ctx.w) };
-                    let s = Surface::new(&cx, &self.style, size, &what, start_rect, (0.5, 0.0))?;
+                    let (start_rect, anchor) = if is_island {
+                        let sr = if motion.reduced { target_rect } else { m.offscreen(self.ctx.w).0 };
+                        (sr, (0.5, 0.0))
+                    } else {
+                        (target_rect, (0.5, 0.5))
+                    };
+                    let s = Surface::new(&cx, &self.style, size, &what, start_rect, anchor)?;
                     panels_kids.InsertAtTop(&s.glass.root)?;
                     s.glass.show()?;
                     if !motion.reduced {
-                        s.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: target_rect.y * k, Z: 0.0 })?;
-                        let _ = water_drop(&s.glass.root, profile.drop_in, true);
-                        let _ = fade(&s.glass.root, Some(0.0), 1.0, Duration::from_millis(160), Duration::ZERO);
+                        if is_island {
+                            s.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: target_rect.y * k, Z: 0.0 })?;
+                            let _ = water_drop(&s.glass.root, profile.drop_in, true);
+                            let _ = fade(&s.glass.root, Some(0.0), 1.0, Duration::from_millis(160), Duration::ZERO);
+                        } else {
+                            let _ = s.glass.pop_in((target_rect.cx() * k, target_rect.cy() * k), motion.popover());
+                        }
                     }
                     IslandEntry { seq: ni.seq, surface: s, ring: None, phase: ni.phase, slot }
                 }
@@ -932,16 +960,22 @@ impl Overlay {
 
             let phase_changed = created || entry.phase != ni.phase;
             let slot_changed = !created && entry.slot != slot;
-            let spring = (!motion.reduced).then(|| match ni.phase {
-                Phase::DropIn => Spring::new(profile.drop_omega, 0.78),
-                Phase::Expanded => Spring::new(profile.expand_omega, 0.80),
-                Phase::Collapse => Spring::new(profile.collapse_omega, 0.90),
-                Phase::Exit => Spring::new(profile.exit_omega, 0.94),
+            let spring = (!motion.reduced).then(|| {
+                if is_island {
+                    match ni.phase {
+                        Phase::DropIn => Spring::new(profile.drop_omega, 0.78),
+                        Phase::Expanded => Spring::new(profile.expand_omega, 0.80),
+                        Phase::Collapse => Spring::new(profile.collapse_omega, 0.90),
+                        Phase::Exit => Spring::new(profile.exit_omega, 0.94),
+                    }
+                } else {
+                    Spring::new(profile.expand_omega, 0.86)
+                }
             });
             let paint_dirty = dirty | if phase_changed { views::topic::NOTES } else { 0 };
             entry.surface.update(&cx, &what, target_rect, paint_dirty, spring)?;
 
-            if slot_changed && !motion.reduced && ni.phase != Phase::Exit {
+            if is_island && slot_changed && !motion.reduced && ni.phase != Phase::Exit {
                 let sc = Metrics::stack_scale(slot);
                 let _ = entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: target_rect.y * k, Z: 0.0 });
                 let s_spring = Some(Spring::new(profile.expand_omega, 0.86));
@@ -949,18 +983,22 @@ impl Overlay {
                 let _ = go(&entry.surface.glass.root, h!("Scale.Y"), None, sc, s_spring, Duration::ZERO);
             }
 
-            if ni.phase == Phase::Expanded && (phase_changed || entry.ring.is_none()) {
+            if !st.cfg.alerts.ring {
                 if let Some(old) = entry.ring.take() {
                     let _ = entry.surface.glass.content.Children()?.Remove(&old.visual);
                 }
-                let (rcx, rcy, rr) = m.ring_bounds();
-                let stroke = (2.4 * m.factor * k).max(1.5);
+            } else if ni.phase == Phase::Expanded && (phase_changed || entry.ring.is_none()) {
+                if let Some(old) = entry.ring.take() {
+                    let _ = entry.surface.glass.content.Children()?.Remove(&old.visual);
+                }
+                let (rcx, rcy, rr) = if is_island { m.ring_bounds() } else { views::island::corner_ring_bounds() };
+                let stroke = (if is_island { 2.4 * m.factor } else { 2.2 } * k).max(1.5);
                 let col = views::island::ring_color(st, &ni.toast.note);
                 let ring = CountdownRing::new(&self.gfx, 0.0, 0.0, rr * k, stroke, col)?;
                 let half = ring.visual.Size()?.X / 2.0;
                 entry.surface.glass.pin_offset(&ring.visual.cast()?, (rcx * k - half).round(), (rcy * k - half).round())?;
                 entry.surface.glass.content.Children()?.InsertAtTop(&ring.visual)?;
-                let delay = if motion.reduced || !phase_changed { Duration::ZERO } else { profile.ring_delay };
+                let delay = if !is_island || motion.reduced || !phase_changed { Duration::ZERO } else { profile.ring_delay };
                 ring.start(ni.hold.saturating_sub(delay), Duration::from_millis(240), delay)?;
                 entry.ring = Some(ring);
             } else if ni.phase == Phase::Collapse && phase_changed {
@@ -971,12 +1009,14 @@ impl Overlay {
                 if let Some(old) = entry.ring.take() {
                     let _ = entry.surface.glass.content.Children()?.Remove(&old.visual);
                 }
-                if !motion.reduced {
-                    entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: m.top_margin * k, Z: 0.0 })?;
-                    let _ = water_drop(&entry.surface.glass.root, profile.exit, false);
+                if is_island {
+                    if !motion.reduced {
+                        entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: m.top_margin * k, Z: 0.0 })?;
+                        let _ = water_drop(&entry.surface.glass.root, profile.exit, false);
+                    }
+                    let fade_dur = profile.exit.saturating_sub(Duration::from_millis(20)).max(Duration::from_millis(140));
+                    let _ = fade(&entry.surface.glass.root, None, 0.0, fade_dur, Duration::from_millis(20));
                 }
-                let fade_dur = profile.exit.saturating_sub(Duration::from_millis(20)).max(Duration::from_millis(140));
-                let _ = fade(&entry.surface.glass.root, None, 0.0, fade_dur, Duration::from_millis(20));
             }
 
             entry.phase = ni.phase;

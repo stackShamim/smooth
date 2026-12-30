@@ -467,7 +467,7 @@ impl App {
                 }
                 self.dismiss_island_seq(seq);
             }
-            Act::TestNotification => self.say(tr("Notification island"), tr("Notifications now appear here")),
+            Act::TestNotification => self.say(tr("Test notification"), tr("Notifications appear here with your current settings")),
             Act::NotesClear => {
                 self.to.notes(notify::Cmd::Clear);
                 self.st.notes.clear();

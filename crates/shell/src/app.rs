@@ -979,13 +979,18 @@ impl App {
             }
             Tick::NotifIsland => {
                 let now = Instant::now();
-                let speed = self.st.cfg.alerts.island_speed;
+                let speed = self.st.cfg.look.speed;
+                let is_island = self.st.floating_card() == Some(Corner::TopCenter);
                 self.st.notif_islands.retain_mut(|ni| {
                     if ni.until <= now {
-                        if let Some((next, dur)) = ni.phase.next(ni.hold, speed) {
-                            ni.phase = next;
-                            ni.until = now + dur;
-                            true
+                        if is_island {
+                            if let Some((next, dur)) = ni.phase.next(ni.hold, speed) {
+                                ni.phase = next;
+                                ni.until = now + dur;
+                                true
+                            } else {
+                                false
+                            }
                         } else {
                             false
                         }
@@ -2648,7 +2653,7 @@ impl App {
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
-            let island = self.st.notif_islands.iter().any(|i| !full && i.shows_on(id));
+            let island = self.st.floating_card().is_some() && self.st.notif_islands.iter().any(|i| (!full || self.st.cfg.alerts.over_full) && i.shows_on(id));
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
@@ -2677,7 +2682,7 @@ impl App {
         let song = st.music().is_some() && st.song_until.is_some_and(|t| t > now);
         let typing = st.keyboard_until.is_some_and(|t| t > now);
         let level = [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
-        let toast = !st.cfg.alerts.island && st.cfg.alerts.card == Corner::Off && st.toast.as_ref().is_some_and(|t| t.until > now);
+        let toast = st.floating_card().is_none() && st.cfg.alerts.in_pill && st.toast.as_ref().is_some_and(|t| t.until > now);
         let told = st.tells(monitor) && (code || toast);
         level || (!full || st.cfg.alerts.over_full) && told || !full && (shot || song || typing)
     }
@@ -3176,14 +3181,8 @@ impl App {
                 return;
             }
         }
-        if self.st.cfg.alerts.island && !self.quiet() {
-            self.show_island(Toast { note: n, until: Instant::now() + secs, to: To::Sender }, secs);
-            return;
-        }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
-            self.st.told_on = self.teller();
-            self.dirty |= topic::NOTES;
+            self.push_toast(Toast { note: n, until: Instant::now() + secs, to: To::Sender }, secs);
         }
     }
     /// Whoever only flashes says nothing, but can be named.
@@ -3194,9 +3193,11 @@ impl App {
             let app = self.st.app_name(id);
             let body = tr("Wants your attention").into();
             self.toast(notify::Note { id: 0, app: app.clone(), aumid: id.into(), title: app, body, at: util::now(), face: None, click: None, source: None, tray: None, asks: false });
-            if let Some(t) = self.st.toast.as_mut().filter(|t| t.note.aumid == id) {
-                t.to = To::Flash;
-            }
+            self.patch_latest_toast(|t| {
+                if t.note.aumid == id {
+                    t.to = To::Flash;
+                }
+            });
         }
     }
     /// An icon in the notification area went blank. Some messengers let it blink when somebody writes.
@@ -3258,27 +3259,40 @@ impl App {
         };
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
         crate::uia::announce(self, &format!("{title} {body}"));
-        if self.st.cfg.alerts.island {
-            self.show_island(Toast { note: n, until: Instant::now() + secs, to: To::Sender }, secs);
+        self.push_toast(Toast { note: n, until: Instant::now() + secs, to: To::Sender }, secs);
+    }
+    /// Unified entry point for all notifications (`Pill`, `Island`, and `Corner` cards).
+    pub fn push_toast(&mut self, toast: Toast, hold: Duration) {
+        self.st.toast = Some(toast.clone());
+        self.st.told_on = self.teller();
+        if self.st.floating_card().is_some() {
+            self.show_island(toast, hold);
         } else {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
-            self.st.told_on = self.teller();
             self.dirty |= topic::NOTES;
         }
     }
-    pub fn show_island(&mut self, toast: Toast, hold: Duration) {
-        use smooth_core::config::IslandScreen;
-        use smooth_core::island::{Phase, SpeedProfile, MAX_STACK};
-        let monitor = match self.st.cfg.alerts.island_screen {
-            IslandScreen::Main => Some(self.st.main),
-            IslandScreen::Cursor => {
-                let (x, y) = self.pointer();
-                Some(util::monitor_at(x, y))
+    /// Update the most recent toast in both `st.toast` and the floating stack (`agents`, `say_update`, `say_long`, `flashes`).
+    fn patch_latest_toast(&mut self, mut f: impl FnMut(&mut Toast)) {
+        let is_island = self.st.floating_card() == Some(Corner::TopCenter);
+        if let Some(t) = &mut self.st.toast {
+            f(t);
+        }
+        if let Some(ni) = self.st.notif_islands.first_mut() {
+            f(&mut ni.toast);
+            ni.hold = ni.toast.until.saturating_duration_since(Instant::now()).max(Duration::from_secs(1));
+            if !is_island {
+                ni.until = ni.toast.until;
             }
-            IslandScreen::All => None,
-        };
+            self.schedule_island_tick();
+        }
+        self.dirty |= topic::NOTES;
+    }
+    pub fn show_island(&mut self, toast: Toast, hold: Duration) {
+        use smooth_core::island::{Phase, SpeedProfile, MAX_STACK};
+        let monitor = self.teller();
         let now = Instant::now();
-        let profile = SpeedProfile::of(self.st.cfg.alerts.island_speed);
+        let is_island = self.st.floating_card() == Some(Corner::TopCenter);
+        let profile = SpeedProfile::of(self.st.cfg.look.speed);
         for existing in &mut self.st.notif_islands {
             if existing.phase == Phase::DropIn {
                 existing.phase = Phase::Expanded;
@@ -3287,18 +3301,24 @@ impl App {
         }
         self.st.notif_seq += 1;
         let seq = self.st.notif_seq;
-        let (phase, until) = if self.motion.reduced { (Phase::Expanded, now + hold) } else { (Phase::DropIn, now + profile.drop_in) };
+        let (phase, until) = if !is_island || self.motion.reduced { (Phase::Expanded, now + hold) } else { (Phase::DropIn, now + profile.drop_in) };
         self.st.notif_islands.insert(0, NotifIsland { toast, phase, until, hold, monitor, seq });
         let mut live = 0usize;
         for ni in &mut self.st.notif_islands {
             if matches!(ni.phase, Phase::DropIn | Phase::Expanded) {
                 live += 1;
                 if live > MAX_STACK {
-                    ni.phase = Phase::Collapse;
-                    ni.until = now + profile.collapse;
+                    if is_island && !self.motion.reduced {
+                        ni.phase = Phase::Collapse;
+                        ni.until = now + profile.collapse;
+                    } else {
+                        ni.phase = Phase::Exit;
+                        ni.until = now;
+                    }
                 }
             }
         }
+        self.st.notif_islands.retain(|ni| !(ni.phase == Phase::Exit && ni.until <= now));
         self.schedule_island_tick();
         self.look_around();
         self.dirty |= topic::NOTES;
@@ -3311,8 +3331,9 @@ impl App {
     }
     pub fn dismiss_island_seq(&mut self, seq: u64) {
         use smooth_core::island::{Phase, SpeedProfile};
-        let profile = SpeedProfile::of(self.st.cfg.alerts.island_speed);
-        if self.motion.reduced {
+        let is_island = self.st.floating_card() == Some(Corner::TopCenter);
+        let profile = SpeedProfile::of(self.st.cfg.look.speed);
+        if !is_island || self.motion.reduced {
             self.st.notif_islands.retain(|i| i.seq != seq);
             self.schedule_island_tick();
             if self.st.notif_islands.is_empty() {
@@ -3531,9 +3552,7 @@ impl App {
         }
         let body = [views::bar::doing(a.phase), a.project.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
         self.say(&a.title, &body);
-        if let Some(t) = &mut self.st.toast {
-            (t.note.app, t.note.aumid, t.to) = (by.name().into(), app, To::Thread(a.id));
-        }
+        self.patch_latest_toast(|t| (t.note.app, t.note.aumid, t.to) = (by.name().into(), app.clone(), To::Thread(a.id.clone())));
     }
     // New versions.
 
@@ -3574,10 +3593,10 @@ impl App {
     /// A word about a version; a click on it shows more.
     fn say_update(&mut self, title: &str, body: &str) {
         self.say(title, body);
-        if let Some(t) = &mut self.st.toast {
+        self.patch_latest_toast(|t| {
             t.to = To::Update;
             t.until += Duration::from_secs(6);
-        }
+        });
     }
     pub fn look_for_update(&mut self) {
         if !self.st.update.busy() {
@@ -3649,9 +3668,7 @@ impl App {
     /// Say something that somebody who has just left the desk should still find.
     fn say_long(&mut self, title: &str, body: &str, to: To) {
         self.say(title, body);
-        if let Some(t) = &mut self.st.toast {
-            (t.to, t.until) = (to, t.until.max(Instant::now() + Duration::from_secs(20)));
-        }
+        self.patch_latest_toast(|t| (t.to, t.until) = (to.clone(), t.until.max(Instant::now() + Duration::from_secs(20))));
     }
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
@@ -3782,12 +3799,17 @@ impl App {
         if Maker::ALL.iter().any(|m| was.alerts.of(*m) != now.alerts.of(*m)) {
             self.after(Tick::Agents, 0);
         }
-        if now.alerts.island && !was.alerts.island {
-            self.say(tr("Notification island"), tr("Notifications now appear here"));
-        } else if !now.alerts.island && was.alerts.island {
+        let preview_changed = (now.alerts.in_pill && !was.alerts.in_pill) || (now.alerts.in_pill && now.alerts.card != was.alerts.card);
+        if !now.alerts.in_pill || now.alerts.card == Corner::Off {
             self.st.notif_islands.clear();
             self.cancel(Tick::NotifIsland);
             self.look_around();
+        } else if now.alerts.card != was.alerts.card {
+            self.st.notif_islands.clear();
+            self.cancel(Tick::NotifIsland);
+        }
+        if preview_changed {
+            self.say(tr("Test notification"), tr("Notifications appear here with your current settings"));
         }
         if was.ai != now.ai {
             self.watch_sources();

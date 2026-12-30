@@ -109,6 +109,13 @@ impl App {
         }
         self.keep_as(c.kind, c.picture);
         let Some(id) = self.st.stash.items.first().map(|i| i.id) else { return };
+        if shot && !editing {
+            if let Some(path) = self.st.stash.get(id).and_then(|i| i.face()).map(str::to_string) {
+                if self.notes_take_awaited_shot(&path) {
+                    return;
+                }
+            }
+        }
         if editing {
             self.sketch = Some(id);
         } else if let Some(p) = c.small.filter(|_| shot) {

@@ -107,6 +107,13 @@ pub mod g {
     pub const QR: char = '\u{ED14}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
+    pub const NOTE: char = '\u{E70B}';
+    pub const MENU: char = '\u{E700}';
+    pub const LIST: char = '\u{E8FD}';
+    pub const BOLD: char = '\u{E8DD}';
+    pub const ITALIC: char = '\u{E8DB}';
+    pub const UNDERLINE: char = '\u{E8DC}';
+    pub const STRIKE: char = '\u{EDE0}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const SAVER: [char; 11] = ['\u{E863}', '\u{E864}', '\u{E865}', '\u{E866}', '\u{E867}', '\u{E868}', '\u{E869}', '\u{E86A}', '\u{E86B}', '\u{EA94}', '\u{EA95}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
@@ -254,8 +261,8 @@ pub struct Out {
     pub verse: Option<(Rect, String, TextStyle)>,
     /// What belongs in the middle of the scrolled part.
     pub centre: Option<Rect>,
-    /// Text fields: where the text starts, how wide it is, its size.
-    pub edits: Vec<(Field, Rect, f32)>,
+    /// Text fields: where the text starts, how wide it is, its size, and whether it is multi-line.
+    pub edits: Vec<(Field, Rect, f32, bool)>,
 }
 impl Out {
     /// The same on a page of width `w` that is laid out from right to left.
@@ -484,7 +491,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.edit(a, f, placeholder, size);
     }
     /// The text of a field, its selection, inline IME composition and caret.
-    pub fn edit(&mut self, mut a: Rect, f: Field, placeholder: &str, size: f32) {
+    pub fn edit(&mut self, a: Rect, f: Field, placeholder: &str, size: f32) {
+        self.edit_styled(a, f, placeholder, size, 400);
+    }
+    /// Single-line text editor with explicit font weight (e.g., bold note title).
+    pub fn edit_styled(&mut self, mut a: Rect, f: Field, placeholder: &str, size: f32, weight: u16) {
         let empty = Default::default();
         let t = self.st.drafts.get(&f).unwrap_or(&empty);
         let on = self.st.field == Some(f);
@@ -493,33 +504,33 @@ impl<'a, 'p> Ui<'a, 'p> {
         let shown = mask(if on { t.display_text() } else { t.text.clone() });
         // Keep the folder title centred during edits, including selection and IME text.
         let (sh, rtl) = (self.p.shared(), starts_rtl(&shown));
-        let wide = sh.typed(&shown, size, 400, rtl);
+        let wide = sh.typed(&shown, size, weight, rtl);
         if f == Field::FolderName {
-            let pad = ((a.w - if shown.is_empty() { self.p.measure(placeholder, size, 400) } else { wide }) / 2.0).max(0.0);
+            let pad = ((a.w - if shown.is_empty() { self.p.measure(placeholder, size, weight) } else { wide }) / 2.0).max(0.0);
             a.cut_left(pad);
         }
         if shown.is_empty() {
-            self.text(placeholder, a, size, 400, self.c.faint);
+            self.text(placeholder, a, size, weight, self.c.faint);
         }
         // From where the text begins in the field, which is its right edge in a mirrored layout.
         let mirrored = self.p.mirrored();
-        let left = sh.caret_at(&shown, size, 400, if on { t.display_caret() } else { t.caret }, rtl);
+        let left = sh.caret_at(&shown, size, weight, if on { t.display_caret() } else { t.caret }, rtl);
         let caret = if mirrored { wide - left } else { left };
         let pieces = |range| {
-            let all = sh.pieces(&shown, size, 400, range, rtl).into_iter();
+            let all = sh.pieces(&shown, size, weight, range, rtl).into_iter();
             all.map(|(l, r)| if mirrored { (wide - r, wide - l) } else { (l, r) }).collect::<Vec<_>>()
         };
         let preedit = on.then(|| t.preedit_range()).flatten();
         let marked = if on && preedit.is_none() { pieces(t.selection()) } else { vec![] };
         // Keep the caret in view.
         let shift = (caret - a.w + 4.0).max(0.0);
-        self.out.edits.push((f, rect(a.x - shift, a.y, a.w + shift, a.h), size));
+        self.out.edits.push((f, rect(a.x - shift, a.y, a.w + shift, a.h), size, false));
         self.p.clip(a.inset(-1.0, 0.0));
         for (l, r) in marked {
             self.p.fill(rect(a.x + l - shift, a.cy() - size * 0.75, r - l, size * 1.5), 4.0, self.c.accent.alpha(0.35));
         }
         if !shown.is_empty() {
-            self.p.typed(&shown, rect(a.x - shift, a.y, wide, a.h), size, 400, self.c.text, rtl);
+            self.p.typed(&shown, rect(a.x - shift, a.y, wide, a.h), size, weight, self.c.text, rtl);
         }
         for (l, r) in preedit.map(pieces).unwrap_or_default() {
             let y = a.cy() + size * 0.65;
@@ -529,6 +540,41 @@ impl<'a, 'p> Ui<'a, 'p> {
         if on {
             self.out.caret = Some(rect(a.x + caret - shift, a.cy() - size * 0.7, 1.6, size * 1.4));
         }
+    }
+    /// Multi-line wrapped Markdown editor backed by DirectWrite layout metrics. Returns used height.
+    pub fn multiline_edit(&mut self, a: Rect, f: Field, placeholder: &str, size: f32) -> f32 {
+        let empty = Default::default();
+        let t = self.st.drafts.get(&f).unwrap_or(&empty);
+        let on = self.st.field == Some(f);
+        let shown = if on { t.display_text() } else { t.text.clone() };
+        let measured = if shown.is_empty() { size * 1.45 } else { self.p.shared().measure_multiline(&shown, size, 400, a.w) };
+        let h = measured.max(a.h).max(size * 1.45);
+        let edit_rect = rect(a.x, a.y, a.w, h);
+        self.out.edits.push((f, edit_rect, size, true));
+        if shown.is_empty() {
+            self.p.text_multiline(placeholder, edit_rect, size, 400, self.c.faint);
+        } else {
+            let preedit = on.then(|| t.preedit_range()).flatten();
+            if on && preedit.is_none() {
+                let (sel_a, sel_b) = t.selection();
+                if sel_a != sel_b {
+                    for sr in self.p.shared().selection_rects(&shown, size, 400, a.w, sel_a, sel_b) {
+                        self.p.fill(sr.offset(a.x, a.y), 3.0, self.c.accent.alpha(0.35));
+                    }
+                }
+            }
+            self.p.text_multiline(&shown, edit_rect, size, 400, self.c.text);
+            if let Some((pl, pr)) = preedit {
+                for sr in self.p.shared().selection_rects(&shown, size, 400, a.w, pl, pr) {
+                    self.p.fill(rect(a.x + sr.x, a.y + sr.bottom() - 1.5, sr.w.max(2.0), 1.5), 0.75, self.c.accent.alpha(0.85));
+                }
+            }
+        }
+        if on {
+            let cr = self.p.shared().caret_rect(&shown, size, 400, a.w, t.display_caret());
+            self.out.caret = Some(cr.offset(a.x, a.y));
+        }
+        measured
     }
     /// Draw an app or file picture, or its first letter until it arrives.
     pub fn picture(&self, i: &IconRef, r: Rect) {

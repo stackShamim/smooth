@@ -294,15 +294,92 @@ impl Shared {
                 return 0;
             }
             let u16s = m.textPosition as usize + if trail.as_bool() { m.length as usize } else { 0 };
-            let mut n = 0;
-            text.chars()
-                .take_while(|c| {
-                    n += c.len_utf16();
-                    n <= u16s
-                })
-                .count()
+            char_index_from_utf16(text, u16s)
         }
     }
+    /// Wrapped editable text layout without ellipsis trimming.
+    fn layout_multiline(&self, text: &str, size: f32, weight: u16, wrap: f32) -> Result<IDWriteTextLayout> {
+        unsafe {
+            let f = self.format(size, weight, Align::Left, true, false, false)?;
+            let l = self.dwrite.CreateTextLayout(&text.encode_utf16().collect::<Vec<_>>(), &f, wrap.max(1.0), 1e5)?;
+            l.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
+            l.SetTypography(&self.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: u32::MAX })?;
+            Ok(l)
+        }
+    }
+    /// Height of wrapped editable text without ellipsis trimming.
+    pub fn measure_multiline(&self, text: &str, size: f32, weight: u16, wrap: f32) -> f32 {
+        let mut m = DWRITE_TEXT_METRICS::default();
+        let Ok(()) = self.layout_multiline(text, size, weight, wrap).and_then(|l| unsafe { l.GetMetrics(&mut m) }) else {
+            return size * 1.35;
+        };
+        m.height.max(size * 1.35)
+    }
+    /// Which character is at `(x, y)` inside wrapped editable text.
+    pub fn char_at_point(&self, text: &str, size: f32, weight: u16, wrap: f32, x: f32, y: f32) -> usize {
+        unsafe {
+            let (mut trail, mut inside, mut m) = (BOOL(0), BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+            let Ok(l) = self.layout_multiline(text, size, weight, wrap) else { return 0 };
+            if l.HitTestPoint(x.max(0.0), y.max(0.0), &mut trail, &mut inside, &mut m).is_err() {
+                return 0;
+            }
+            let u16s = m.textPosition as usize + if trail.as_bool() { m.length as usize } else { 0 };
+            char_index_from_utf16(text, u16s)
+        }
+    }
+    /// Caret rectangle relative to the top-left of wrapped editable text.
+    pub fn caret_rect(&self, text: &str, size: f32, weight: u16, wrap: f32, char_pos: usize) -> Rect {
+        let fallback_h = size * 1.35;
+        let Ok(l) = self.layout_multiline(text, size, weight, wrap) else {
+            return rect(0.0, 0.0, 1.6, fallback_h);
+        };
+        let (mut px, mut py, mut m) = (0.0f32, 0.0f32, DWRITE_HIT_TEST_METRICS::default());
+        let pos = utf16_offset(text, char_pos);
+        if unsafe { l.HitTestTextPosition(pos, false, &mut px, &mut py, &mut m) }.is_err() {
+            return rect(0.0, 0.0, 1.6, fallback_h);
+        }
+        rect(px, py, 1.6, m.height.max(fallback_h))
+    }
+    /// Selection highlight rectangles relative to the top-left of wrapped editable text.
+    pub fn selection_rects(&self, text: &str, size: f32, weight: u16, wrap: f32, from: usize, to: usize) -> Vec<Rect> {
+        if from >= to {
+            return vec![];
+        }
+        let Ok(l) = self.layout_multiline(text, size, weight, wrap) else {
+            return vec![];
+        };
+        let start = utf16_offset(text, from);
+        let end = utf16_offset(text, to);
+        let len = end.saturating_sub(start);
+        if len == 0 {
+            return vec![];
+        }
+        let mut actual = 0u32;
+        let _ = unsafe { l.HitTestTextRange(start, len, 0.0, 0.0, None, &mut actual) };
+        if actual == 0 {
+            return vec![];
+        }
+        let mut buf = vec![DWRITE_HIT_TEST_METRICS::default(); actual as usize];
+        if unsafe { l.HitTestTextRange(start, len, 0.0, 0.0, Some(&mut buf), &mut actual) }.is_err() {
+            return vec![];
+        }
+        buf.truncate(actual as usize);
+        buf.into_iter().filter(|m| m.height > 0.0).map(|m| rect(m.left, m.top, m.width.max(3.0), m.height)).collect()
+    }
+}
+
+fn utf16_offset(text: &str, char_idx: usize) -> u32 {
+    text.chars().take(char_idx).map(char::len_utf16).sum::<usize>() as u32
+}
+
+fn char_index_from_utf16(text: &str, u16_pos: usize) -> usize {
+    let mut n = 0;
+    text.chars()
+        .take_while(|c| {
+            n += c.len_utf16();
+            n <= u16_pos
+        })
+        .count()
 }
 
 /// An image in main memory; uploaded once per device.
@@ -581,6 +658,19 @@ impl<'a> Painter<'a> {
             // As in `text`, what sticks out on the left is cut off, and nothing on the right.
             let clip = if rtl || l.SetMaxWidth(w + 1000.0).is_err() { D2D1_DRAW_TEXT_OPTIONS_NONE } else { D2D1_DRAW_TEXT_OPTIONS_CLIP };
             self.dc.DrawTextLayout(v2(at.x, at.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | clip);
+        }
+    }
+    /// Wrapped editable text drawn without ellipsis trimming.
+    pub fn text_multiline(&self, s: &str, a: Rect, size: f32, weight: u16, col: Color) {
+        if s.is_empty() || a.w <= 0.0 || !self.sees(a) {
+            return;
+        }
+        let Some(b) = self.brush(col) else { return };
+        unsafe {
+            let a = self.at(a);
+            let sh = &self.gfx.shared;
+            let Ok(l) = sh.layout_multiline(s, size, weight, a.w) else { return };
+            self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
     pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {

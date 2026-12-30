@@ -137,6 +137,10 @@ pub enum Msg {
     /// What is in the recycle bin now.
     Recycled(String),
     ChosenTool(Tool, String),
+    /// Detected Obsidian installation, vaults, subfolders, and attachment folder.
+    Obsidian(ObsidianInfo),
+    /// A vault directory picked by the user.
+    ChosenVault(String),
     /// The settings are in the file the user chose, or what went wrong.
     Kept(Result<(), String>),
     /// Settings from such a file; `None` if there are none in it.
@@ -1009,6 +1013,79 @@ pub fn load_settings(link: &Link) {
     thread("settings", move || {
         if let Some(p) = crate::pick::settings(false) {
             link.send(Msg::Loaded(std::fs::read_to_string(p).ok().and_then(|t| Config::given(&t)).map(Box::new)));
+        }
+    });
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ObsidianInfo {
+    pub installed: bool,
+    pub vaults: Vec<smooth_core::notes::ObsidianVault>,
+    pub folders: Vec<String>,
+    pub attachment_folder: Option<String>,
+}
+
+/// Detect Obsidian, its registered vaults, and the selected vault's subfolders + attachment setting.
+pub fn obsidian(link: &Link, selected_vault: String) {
+    let link = link.clone();
+    thread("obsidian", move || {
+        let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+        let cfg_path = appdata.map(|d| d.join("obsidian").join("obsidian.json"));
+        let exe_found = local.as_ref().is_some_and(|d| d.join(r"Programs\Obsidian\Obsidian.exe").is_file() || d.join(r"Obsidian\Obsidian.exe").is_file());
+        let json = cfg_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
+        let installed = exe_found || cfg_path.as_ref().is_some_and(|p| p.exists());
+        let mut vaults = json.as_deref().map(smooth_core::notes::parse_obsidian_vaults).unwrap_or_default();
+        vaults.retain(|v| std::path::Path::new(&v.path).is_dir());
+
+        let (folders, attachment_folder) = if !selected_vault.is_empty() && std::path::Path::new(&selected_vault).is_dir() {
+            let root = PathBuf::from(&selected_vault);
+            let app_json = std::fs::read_to_string(root.join(".obsidian").join("app.json")).ok();
+            let attach = app_json.as_deref().and_then(smooth_core::notes::parse_attachment_folder);
+            let mut dirs = vec![];
+            scan_folders(&root, &root, 0, &mut dirs);
+            dirs.sort_by_key(|a| a.to_lowercase());
+            (dirs, attach)
+        } else {
+            (vec![], None)
+        };
+        link.send(Msg::Obsidian(ObsidianInfo { installed, vaults, folders, attachment_folder }));
+    });
+}
+
+fn scan_folders(root: &std::path::Path, dir: &std::path::Path, depth: usize, out: &mut Vec<String>) {
+    if depth >= 3 || out.len() >= 120 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        if out.len() >= 120 {
+            break;
+        }
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || matches!(name.as_str(), ".obsidian" | ".git" | ".trash") {
+            continue;
+        }
+        if let Ok(rel) = path.strip_prefix(root) {
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            if !rel_str.is_empty() {
+                out.push(rel_str);
+            }
+        }
+        scan_folders(root, &path, depth + 1, out);
+    }
+}
+
+/// Let the user pick an Obsidian vault folder.
+pub fn choose_vault(link: &Link) {
+    let link = link.clone();
+    thread("vault", move || {
+        if let Some(p) = crate::pick::folder() {
+            link.send(Msg::ChosenVault(p));
         }
     });
 }

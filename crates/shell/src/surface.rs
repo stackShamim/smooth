@@ -994,12 +994,12 @@ impl Page {
         all.extend(chrome.into_iter().map(Place::Chrome));
         all
     }
-    /// The place of a field's text on the page and the size of its letters.
-    pub fn edit(&self, f: Field) -> Option<(Rect, f32)> {
-        let find = |o: &Out| o.edits.iter().find(|e| e.0 == f).map(|e| (e.1, e.2));
+    /// The place of a field's text on the page, the size of its letters, and whether it is multi-line.
+    pub fn edit(&self, f: Field) -> Option<(Rect, f32, bool)> {
+        let find = |o: &Out| o.edits.iter().find(|e| e.0 == f).map(|e| (e.1, e.2, e.3));
         find(&self.out).or_else(|| {
             let b = self.body.as_ref()?;
-            find(&b.out).map(|(r, s)| (r.offset(b.area.x, b.area.y - b.scroll), s))
+            find(&b.out).map(|(r, s, m)| (r.offset(b.area.x, b.area.y - b.scroll), s, m))
         })
     }
     /// The caret on the page, for input methods.
@@ -1083,9 +1083,9 @@ impl Page {
         }
     }
 
-    /// Bring what is selected in the scrolled part into view.
+    /// Bring what is selected (or the caret in a multi-line field) in the scrolled part into view.
     pub fn reveal(&mut self, cx: &Cx, w: &What) -> Result<()> {
-        match self.body.as_mut().and_then(|b| Some((b.out.ring?.0, b))) {
+        match self.body.as_mut().and_then(|b| Some((b.out.ring.map(|x| x.0).or(b.out.caret)?, b))) {
             Some((r, b)) => b.show(cx, w, r),
             None => Ok(()),
         }

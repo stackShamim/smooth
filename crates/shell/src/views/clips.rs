@@ -301,6 +301,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         }
         StashKind::Code { .. } => {}
     }
+    more.push((g::NOTE, tr("Save to Notes"), Act::NoteFromStash(i.id)));
     more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Keep"), Act::StashPin(i.id)) });
     more.push((g::DELETE, tr("Delete"), Act::StashDelete(i.id)));
     for (glyph, label, act) in more.into_iter().rev() {
@@ -456,6 +457,7 @@ pub fn shot(ui: &mut Ui) {
     for (glyph, label, act) in [
         (g::DELETE, tr("Delete"), Act::StashDelete(i.id)),
         (keep.0, keep.1, Act::StashPin(i.id)),
+        (g::NOTE, tr("Save to Notes"), Act::NoteFromStash(i.id)),
         (g::FOLDER, tr("Show in folder"), Act::Reveal(p.into())),
         (g::EDIT, tr("Draw on it"), Act::Edit(p.into())),
     ]

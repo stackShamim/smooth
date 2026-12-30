@@ -16,6 +16,8 @@ pub struct TextBox {
     pub anchor: usize,
     /// Active input-method composition, not yet committed to `text`.
     pub preedit: Option<Preedit>,
+    /// Allow line breaks and longer text for multi-line note editing.
+    pub multiline: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,6 +28,19 @@ pub enum Move {
     WordRight,
     Start,
     End,
+    LineStart,
+    LineEnd,
+    Up,
+    Down,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormatAction {
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+    Bullet,
 }
 
 /// An accent written behind its letter, as some keyboards do it, a short vowel of Arabic, or the sign without any width that
@@ -54,7 +69,12 @@ fn joined(c: &[char], i: usize) -> bool {
 impl TextBox {
     pub fn new(text: &str) -> Self {
         let n = text.chars().count();
-        Self { text: text.into(), caret: n, anchor: n, preedit: None }
+        Self { text: text.into(), caret: n, anchor: n, preedit: None, multiline: false }
+    }
+    pub fn new_multiline(text: &str) -> Self {
+        let clean = Self::clean_multiline(text);
+        let n = clean.chars().count();
+        Self { text: clean, caret: n, anchor: n, preedit: None, multiline: true }
     }
     pub fn len(&self) -> usize {
         self.text.chars().count()
@@ -66,7 +86,11 @@ impl TextBox {
         self.preedit.as_ref().is_some_and(|p| !p.text.is_empty())
     }
     pub fn set(&mut self, text: &str) {
-        *self = Self::new(text);
+        if self.multiline {
+            *self = Self::new_multiline(text);
+        } else {
+            *self = Self::new(text);
+        }
     }
     pub fn selection(&self) -> (usize, usize) {
         (self.caret.min(self.anchor), self.caret.max(self.anchor))
@@ -104,6 +128,18 @@ impl TextBox {
     fn clean_line(s: &str) -> String {
         s.trim_end_matches(['\r', '\n']).replace("\r\n", " ").chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
     }
+    fn clean_multiline(s: &str) -> String {
+        let normalized = s.replace("\r\n", "\n").replace('\r', "\n");
+        let mut out = String::with_capacity(normalized.len());
+        for c in normalized.chars() {
+            if c == '\t' {
+                out.push_str("  ");
+            } else if c == '\n' || !c.is_control() {
+                out.push(c);
+            }
+        }
+        out
+    }
     /// Update the inline input-method composition. An empty string clears it. A selection is only covered by it:
     /// it goes when the text is committed, and is back when the composition is cancelled.
     pub fn set_preedit(&mut self, s: &str, cursor: usize) {
@@ -133,13 +169,114 @@ impl TextBox {
         self.preedit = None;
     }
     pub fn insert(&mut self, s: &str) {
-        // One line only: pasted line breaks become spaces.
-        let clean = Self::clean_line(s);
+        let (clean, most) = if self.multiline { (Self::clean_multiline(s), 32_000usize) } else { (Self::clean_line(s), 2000usize) };
         let (a, b) = self.selection();
         // Nothing that is typed here is longer; a whole log pasted by mistake is.
-        const MOST: usize = 2000;
-        let clean: String = clean.chars().take(MOST.saturating_sub(self.len() - (b - a))).collect();
+        let clean: String = clean.chars().take(most.saturating_sub(self.len() - (b - a))).collect();
         self.replace(a, b, &clean);
+    }
+    /// Insert a newline in multiline mode, continuing or exiting `- ` bullet lists.
+    pub fn insert_newline(&mut self) {
+        if !self.multiline {
+            return;
+        }
+        let (a, b) = self.selection();
+        if a != b {
+            self.replace(a, b, "\n");
+            return;
+        }
+        let c: Vec<char> = self.text.chars().collect();
+        let line_start = c[..self.caret].iter().rposition(|ch| *ch == '\n').map_or(0, |i| i + 1);
+        let prefix: String = c[line_start..self.caret].iter().collect();
+        if prefix == "- " {
+            self.replace(line_start, self.caret, "");
+        } else if prefix.starts_with("- ") {
+            self.replace(self.caret, self.caret, "\n- ");
+        } else {
+            self.replace(self.caret, self.caret, "\n");
+        }
+    }
+    /// Toggle Markdown inline formatting or bullet prefixes around the selection/caret.
+    pub fn apply_format(&mut self, action: FormatAction) {
+        let (open, close) = match action {
+            FormatAction::Bold => ("**", "**"),
+            FormatAction::Italic => ("*", "*"),
+            FormatAction::Underline => ("<u>", "</u>"),
+            FormatAction::Strike => ("~~", "~~"),
+            FormatAction::Bullet => return self.toggle_bullets(),
+        };
+        let (a, b) = self.selection();
+        let c: Vec<char> = self.text.chars().collect();
+        let open_chars: Vec<char> = open.chars().collect();
+        let close_chars: Vec<char> = close.chars().collect();
+        let ol = open_chars.len();
+        let cl = close_chars.len();
+        if a != b {
+            // Check if already wrapped inside the selection or immediately around it.
+            let inner: String = c[a..b].iter().collect();
+            if inner.len() >= open.len() + close.len() && inner.starts_with(open) && inner.ends_with(close) {
+                let unwrapped = &inner[open.len()..inner.len() - close.len()];
+                let new_len = unwrapped.chars().count();
+                self.replace(a, b, unwrapped);
+                self.anchor = a;
+                self.caret = a + new_len;
+            } else if a >= ol && b + cl <= c.len() && c[a - ol..a] == open_chars[..] && c[b..b + cl] == close_chars[..] {
+                self.replace(b, b + cl, "");
+                self.replace(a - ol, a, "");
+                self.anchor = a - ol;
+                self.caret = b - ol;
+            } else {
+                let wrapped = format!("{open}{inner}{close}");
+                self.replace(a, b, &wrapped);
+                self.anchor = a + ol;
+                self.caret = b + ol;
+            }
+        } else {
+            let markers = format!("{open}{close}");
+            self.replace(a, a, &markers);
+            self.caret = a + ol;
+            self.anchor = self.caret;
+        }
+    }
+    fn toggle_bullets(&mut self) {
+        let (a, b) = self.selection();
+        let c: Vec<char> = self.text.chars().collect();
+        let start = c[..a].iter().rposition(|ch| *ch == '\n').map_or(0, |i| i + 1);
+        let end = c[b..].iter().position(|ch| *ch == '\n').map_or(c.len(), |i| b + i);
+        let slice: String = c[start..end].iter().collect();
+        let lines: Vec<&str> = slice.split('\n').collect();
+        let all_bulleted = lines.iter().filter(|l| !l.is_empty()).all(|l| l.starts_with("- ")) && lines.iter().any(|l| !l.is_empty());
+        let mut updated = Vec::with_capacity(lines.len());
+        let mut first_delta: isize = 0;
+        let mut total_delta: isize = 0;
+        for (idx, line) in lines.iter().enumerate() {
+            if all_bulleted {
+                if let Some(rest) = line.strip_prefix("- ") {
+                    updated.push(rest.to_string());
+                    if idx == 0 {
+                        first_delta = -2;
+                    }
+                    total_delta -= 2;
+                } else {
+                    updated.push((*line).to_string());
+                }
+            } else if !line.starts_with("- ") && (!line.is_empty() || lines.len() == 1) {
+                updated.push(format!("- {line}"));
+                if idx == 0 {
+                    first_delta = 2;
+                }
+                total_delta += 2;
+            } else {
+                updated.push((*line).to_string());
+            }
+        }
+        let replacement = updated.join("\n");
+        let new_a = if a == start && first_delta > 0 { a + first_delta as usize } else { (a as isize + first_delta).max(start as isize) as usize };
+        let new_b = (b as isize + total_delta).max(new_a as isize) as usize;
+        self.replace(start, end, &replacement);
+        let max_len = self.len();
+        self.anchor = new_a.min(max_len);
+        self.caret = new_b.min(max_len);
     }
     fn to(&self, m: Move) -> usize {
         let c: Vec<char> = self.text.chars().collect();
@@ -149,6 +286,28 @@ impl TextBox {
             Move::Right => (i + 1..c.len()).find(|&i| !joined(&c, i)).unwrap_or(c.len()),
             Move::Start => 0,
             Move::End => c.len(),
+            Move::LineStart => c[..i].iter().rposition(|ch| *ch == '\n').map_or(0, |p| p + 1),
+            Move::LineEnd => c[i..].iter().position(|ch| *ch == '\n').map_or(c.len(), |p| i + p),
+            Move::Up => {
+                let line_start = c[..i].iter().rposition(|ch| *ch == '\n').map_or(0, |p| p + 1);
+                if line_start == 0 {
+                    return 0;
+                }
+                let col = i - line_start;
+                let prev_end = line_start - 1;
+                let prev_start = c[..prev_end].iter().rposition(|ch| *ch == '\n').map_or(0, |p| p + 1);
+                (prev_start + col).min(prev_end)
+            }
+            Move::Down => {
+                let line_start = c[..i].iter().rposition(|ch| *ch == '\n').map_or(0, |p| p + 1);
+                let Some(rel_end) = c[i..].iter().position(|ch| *ch == '\n') else {
+                    return c.len();
+                };
+                let col = i - line_start;
+                let next_start = i + rel_end + 1;
+                let next_end = c[next_start..].iter().position(|ch| *ch == '\n').map_or(c.len(), |p| next_start + p);
+                (next_start + col).min(next_end)
+            }
             Move::WordLeft => {
                 while i > 0 && c[i - 1].is_whitespace() {
                     i -= 1;
@@ -329,5 +488,63 @@ mod tests {
         t.set_preedit("shi'jie", 7);
         t.commit_preedit("世界");
         assert_eq!((t.text.as_str(), t.caret, t.selected().as_str()), ("hello 世界", 8, ""));
+    }
+    #[test]
+    fn multiline_insert_and_bullets() {
+        let mut t = TextBox::new_multiline("a\r\nb\rc\td");
+        assert_eq!(t.text, "a\nb\nc  d");
+        t.insert_newline();
+        assert_eq!(t.text, "a\nb\nc  d\n");
+        t.apply_format(FormatAction::Bullet);
+        assert_eq!(t.text, "a\nb\nc  d\n- ");
+        t.insert("item 1");
+        t.insert_newline();
+        assert_eq!(t.text, "a\nb\nc  d\n- item 1\n- ");
+        t.insert_newline();
+        assert_eq!(t.text, "a\nb\nc  d\n- item 1\n");
+    }
+    #[test]
+    fn format_toggles_and_line_moves() {
+        let mut t = TextBox::new_multiline("hello world\nsecond");
+        t.anchor = 6;
+        t.caret = 11;
+        t.apply_format(FormatAction::Bold);
+        assert_eq!(t.text, "hello **world**\nsecond");
+        assert_eq!(t.selected(), "world");
+        t.apply_format(FormatAction::Bold);
+        assert_eq!(t.text, "hello world\nsecond");
+        assert_eq!(t.selected(), "world");
+
+        t.apply_format(FormatAction::Underline);
+        assert_eq!(t.text, "hello <u>world</u>\nsecond");
+        t.apply_format(FormatAction::Underline);
+        assert_eq!(t.text, "hello world\nsecond");
+
+        t.caret = 8;
+        t.anchor = 8;
+        t.apply_format(FormatAction::Strike);
+        assert_eq!(t.text, "hello wo~~~~rld\nsecond");
+        assert_eq!(t.caret, 10);
+
+        t.set("line one\nline two\nhi");
+        t.go(Move::LineStart, false);
+        assert_eq!(t.caret, 18);
+        t.go(Move::LineEnd, false);
+        assert_eq!(t.caret, 20);
+        t.go(Move::Up, false);
+        assert_eq!(t.caret, 11);
+        t.go(Move::Up, false);
+        assert_eq!(t.caret, 2);
+        t.go(Move::Down, false);
+        assert_eq!(t.caret, 11);
+    }
+    #[test]
+    fn bullet_toggle_multiple_lines() {
+        let mut t = TextBox::new_multiline("one\ntwo\nthree");
+        t.select_all();
+        t.apply_format(FormatAction::Bullet);
+        assert_eq!(t.text, "- one\n- two\n- three");
+        t.apply_format(FormatAction::Bullet);
+        assert_eq!(t.text, "one\ntwo\nthree");
     }
 }

@@ -31,6 +31,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Islands => (g::ISLANDS, tr("Islands")),
         Page::Apps => (g::APPS, tr("Apps and windows")),
         Page::Home => (g::HOME, tr("Home panel")),
+        Page::Notes => (g::NOTE, tr("Notes")),
         Page::Quick => (g::SLIDERS, tr("Quick settings")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
@@ -330,6 +331,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::Phone => tr("Phone Link"),
+        Island::Notes => tr("Notes"),
         Island::ShowDesktop => tr("Show desktop"),
     }
 }
@@ -438,6 +440,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "switcher.by_click",
             "switcher.this_screen",
         ],
+        Page::Notes => &["notes.mode", "notes.file", "notes.track_source"],
         Page::Home => &[
             "home.media",
             "home.timer",
@@ -445,6 +448,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "home.todo",
             "home.notifications",
             "home.calendar",
+            "home.quick_notes",
             "home.focus_minutes",
             "home.break_minutes",
             "home.timers",
@@ -519,6 +523,7 @@ fn page_rows(l: &mut List, p: Page) {
         Page::Islands => islands(l),
         Page::Apps => apps(l),
         Page::Home => home(l),
+        Page::Notes => notes(l),
         Page::Quick => quick(l),
         Page::Search => search(l),
         Page::Alerts => alerts(l),
@@ -996,6 +1001,7 @@ fn home(l: &mut List) {
     l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
     l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
     l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
+    l.toggle(tr("Notes"), tr("Quick capture to your Obsidian vault"), cfg.home.quick_notes, |c| c.home.quick_notes ^= true);
     l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
     l.section(tr("Timer and focus"));
     l.toggle(tr("Ring when the time is up"), "", cfg.home.ring, |c| c.home.ring ^= true);
@@ -1004,6 +1010,57 @@ fn home(l: &mut List) {
     l.pick(tr("Break after focus"), tr("Starts by itself"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15));
     l.section(tr("Calendar"));
     l.pick(tr("Remind before events"), tr("Minutes"), picks!(cfg.home.remind_minutes, home.remind_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "30" => 30, "60" => 60));
+}
+
+fn notes(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg;
+    l.section(tr("Placement"));
+    let on_bar = cfg.bar.zone(Island::Notes).is_some();
+    l.switch(tr("Show on the bar"), tr("One-click floating note card"), on_bar, Act::Set(Rc::new(move |c| c.bar.put(Island::Notes, (!on_bar).then_some(Zone::Middle)))));
+    l.toggle(tr("Show in Home panel"), tr("Adds a Notes tab inside the pill panel"), cfg.home.quick_notes, |c| c.home.quick_notes ^= true);
+    l.toggle(tr("Remember source app"), tr("Tags new notes with the window that was active"), cfg.notes.track_source, |c| c.notes.track_source ^= true);
+
+    l.section("Obsidian");
+    let status = match (st.obsidian.installed, st.obsidian.vaults.len()) {
+        (true, 0) => tr("Obsidian detected · No vaults found").to_string(),
+        (true, n) => format!("{} · {}", tr("Obsidian detected"), plural(n as u64, "vault", "vaults")),
+        (false, 0) => tr("Obsidian was not detected; pick a vault folder manually").to_string(),
+        (false, n) => format!("{} · {}", tr("Found"), plural(n as u64, "vault", "vaults")),
+    };
+    l.button("Obsidian", &status, tr("Refresh"), Act::NotesScanObsidian);
+
+    let vault_label = if cfg.notes.vault.trim().is_empty() { tr("Choose…").to_string() } else { smooth_core::notes::vault_name(&cfg.notes.vault) };
+    let vault_widest = st.obsidian.vaults.iter().map(|v| l.ui.p.measure(&v.name, 13.0, 600)).fold(l.ui.p.measure(&vault_label, 13.0, 600), f32::max);
+    l.select(tr("Vault"), if cfg.notes.vault.trim().is_empty() { tr("Pick a detected vault or any folder") } else { &cfg.notes.vault }, &vault_label, vault_widest, Menu::ObsidianVault);
+
+    if !cfg.notes.vault.trim().is_empty() {
+        let folder_label = if cfg.notes.folder.trim().is_empty() { tr("Vault root") } else { &cfg.notes.folder };
+        let folder_widest = st.obsidian.folders.iter().map(|f| l.ui.p.measure(f, 13.0, 600)).fold(l.ui.p.measure(folder_label, 13.0, 600), f32::max);
+        l.select(tr("Folder"), tr("Subfolder inside your vault"), folder_label, folder_widest, Menu::ObsidianFolder);
+    }
+    l.field(tr("Folder path"), tr("Relative path inside the vault"), Field::NotesFolder, "00-Inbox");
+    l.pick(
+        tr("Save notes as"),
+        tr("One Markdown file separated by lines, or one file per note"),
+        picks!(cfg.notes.mode, notes.mode; tr("Single file") => NoteMode::SingleFile, tr("One file per note") => NoteMode::PerNote),
+    );
+    if cfg.notes.mode == NoteMode::SingleFile {
+        l.field(tr("File name"), tr("Inside the selected folder"), Field::NotesFile, "Quick Notes.md");
+    }
+    match &st.notes_health {
+        NotesHealth::Missing { path, detail } | NotesHealth::Error { path, detail } => {
+            l.button(detail, path, tr("Create new file"), Act::NoteRecoverCreate);
+        }
+        _ => {}
+    }
+    if !cfg.notes.vault.trim().is_empty() {
+        l.button(tr("Open in Obsidian"), tr("Opens the current note or folder"), tr("Open"), Act::NoteOpenObsidian);
+        if let Some(target) = st.note_target_path() {
+            let p = target.to_string_lossy().into_owned();
+            l.button(tr("Files"), &p, tr("Show in folder"), Act::Reveal(p.clone()));
+        }
+    }
 }
 
 fn quick(l: &mut List) {
@@ -1502,6 +1559,8 @@ mod tests {
             "feeds.calendars",
             "ai.sources",
             "ai.accounts",
+            "notes.vault",
+            "notes.folder",
         ];
         let on_pages = reset(Page::About).1;
         let mut all: Vec<&str> = on_pages.iter().chain(&stays).copied().collect();

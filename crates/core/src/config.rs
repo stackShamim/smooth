@@ -180,6 +180,10 @@ choice!(
     /// How Everything orders file results. Windows Search keeps its own date-modified order.
     EverythingSort { DateModified, RunCount, Name, Path, Size, DateCreated, DateAccessed, DateRun }
 );
+choice!(
+    /// Whether quick notes share one Markdown file separated by `---` or create one `.md` file per note.
+    NoteMode { SingleFile, PerNote }
+);
 
 impl EverythingSort {
     /// Values from Everything's QUERY2 IPC sort constants.
@@ -244,6 +248,7 @@ pub enum Island {
     Github,
     ScreenTime,
     Wallpaper,
+    Notes,
     Tray,
     Phone,
     Desktops,
@@ -264,6 +269,7 @@ impl Island {
         Island::Github,
         Island::ScreenTime,
         Island::Wallpaper,
+        Island::Notes,
         Island::Tray,
         Island::Phone,
         Island::Desktops,
@@ -354,6 +360,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub notes: NotesCfg,
     pub tools: Tools,
 }
 
@@ -975,6 +982,7 @@ pub struct Home {
     pub todo: bool,
     pub notifications: bool,
     pub calendar: bool,
+    pub quick_notes: bool,
     pub focus_minutes: i64,
     /// The break that starts by itself afterwards; 0 for none.
     pub break_minutes: i64,
@@ -1109,6 +1117,16 @@ pub struct Ai {
     pub warn: bool,
     /// By account. For the others see `usage::seats`.
     pub accounts: BTreeMap<String, Showing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotesCfg {
+    pub vault: String,
+    pub folder: String,
+    pub mode: NoteMode,
+    pub file: String,
+    pub track_source: bool,
 }
 
 impl General {
@@ -1265,6 +1283,7 @@ impl Default for Home {
             todo: true,
             notifications: true,
             calendar: true,
+            quick_notes: false,
             focus_minutes: 25,
             break_minutes: 0,
             timers: [5, 15],
@@ -1368,6 +1387,11 @@ impl Default for Ai {
         }
     }
 }
+impl Default for NotesCfg {
+    fn default() -> Self {
+        Self { vault: String::new(), folder: "00-Inbox".into(), mode: NoteMode::SingleFile, file: "Quick Notes.md".into(), track_source: true }
+    }
+}
 impl Ai {
     /// What to show for a limit of which this share, 0–1, is used.
     pub fn shown(&self, used: f32) -> f32 {
@@ -1422,6 +1446,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            notes: section(&t, "notes"),
             tools: section(&t, "tools"),
         };
         // Up to 0.6 there was one row, and at its end the button for the desktop went to the corner by itself.
@@ -1472,6 +1497,16 @@ impl Config {
         self.home.remind_minutes = self.home.remind_minutes.clamp(0, 24 * 60);
         self.home.timers = self.home.timers.map(|m| m.clamp(1, 180));
         self.feeds.remember = self.feeds.remember.clamp(10, 1000);
+        self.notes.vault = self.notes.vault.trim().to_string();
+        self.notes.folder = self.notes.folder.trim().trim_matches(['/', '\\']).replace('\\', "/");
+        let file = self.notes.file.trim();
+        if file.is_empty() {
+            self.notes.file = "Quick Notes.md".into();
+        } else if !file.to_ascii_lowercase().ends_with(".md") {
+            self.notes.file = format!("{file}.md");
+        } else {
+            self.notes.file = file.to_string();
+        }
     }
     /// The settings after somebody else changed the file. `None` while it is not whole: an editor may be halfway through, and a slip
     /// must not throw away what is in use.
@@ -1942,5 +1977,21 @@ mod tests {
             assert_eq!(["0", "35.4", "-3", "1000.0", "nan", "\"dark\""].map(of), [0.0, 35.0, 0.0, 100.0, 100.0, 100.0]);
         }
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn notes_config_round_trip_and_repair() {
+        let mut c = Config::parse("[notes]\nfolder = \"\\\\00-Inbox/Sub/\"\nfile = \"Scratch\"\nmode = \"per-note\"\n");
+        assert_eq!(c.notes.folder, "00-Inbox/Sub");
+        assert_eq!(c.notes.file, "Scratch.md");
+        assert_eq!(c.notes.mode, NoteMode::PerNote);
+        assert!(c.notes.track_source);
+        c.notes.file = "  ".into();
+        c.repair();
+        assert_eq!(c.notes.file, "Quick Notes.md");
+        c.home.quick_notes = true;
+        c.notes.vault = r"C:\Vault".into();
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert!(Island::ALL.contains(&Island::Notes));
+        assert!(!Config::default().bar.order.contains(&Island::Notes));
     }
 }

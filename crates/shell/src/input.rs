@@ -279,7 +279,7 @@ impl App {
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
-                self.place_caret(n, slot, f, x, true);
+                self.place_caret(n, slot, f, x, y, true);
             }
             Grab::Scroll(slot, d) => {
                 let (slot, d) = (*slot, *d);
@@ -772,7 +772,7 @@ impl App {
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
-                self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
+                self.place_caret(n, slot, *f, x, y, win::held(VK_SHIFT));
                 Grab::Text(*f, slot)
             }
             _ => {
@@ -1403,20 +1403,43 @@ impl App {
         }
         self.dirty |= topic::EDIT;
     }
-    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
+    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, y: f32, select: bool) {
         if self.composing() {
             self.cancel_ime();
         }
-        let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, 0.0), q))) else { return };
+        let Some((r, size, multi)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q, m)| (r.offset(s.rect.x, s.rect.y), q, m))) else { return };
         let sh = self.gfx.shared.clone();
         let masked = self.st.masked(f);
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
         let shown = if masked { "•".repeat(t.len()) } else { t.text.clone() };
-        let rtl = starts_rtl(&shown);
-        // The text ends at the right edge in a mirrored layout, whichever way it is read itself.
-        let left = if self.st.rtl { r.right() - sh.typed(&shown, size, 400, rtl) } else { r.x };
-        t.place(sh.char_at(&shown, size, 400, x - left, rtl), select);
+        let at = if multi {
+            sh.char_at_point(&shown, size, 400, r.w, x - r.x, y - r.y)
+        } else {
+            let weight = if f == Field::NoteTitle { 600 } else { 400 };
+            let rtl = starts_rtl(&shown);
+            // The text ends at the right edge in a mirrored layout, whichever way it is read itself.
+            let left = if self.st.rtl { r.right() - sh.typed(&shown, size, weight, rtl) } else { r.x };
+            sh.char_at(&shown, size, weight, x - left, rtl)
+        };
+        t.place(at, select);
         self.dirty |= topic::EDIT;
+    }
+    fn move_visual_vertical(&mut self, up: bool, select: bool) -> bool {
+        let Some((n, slot)) = self.front() else { return false };
+        let Some((r, size, true)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(Field::NoteBody)) else { return false };
+        let sh = self.gfx.shared.clone();
+        let Some(t) = self.st.drafts.get_mut(&Field::NoteBody) else { return false };
+        let cr = sh.caret_rect(&t.text, size, 400, r.w, t.caret);
+        let target_y = if up { cr.y - cr.h * 0.5 } else { cr.bottom() + cr.h * 0.5 };
+        let next = if target_y < 0.0 { 0 } else { sh.char_at_point(&t.text, size, 400, r.w, cr.cx(), target_y) };
+        if next == t.caret {
+            t.go(if up { Move::Up } else { Move::Down }, select);
+        } else {
+            t.place(next, select);
+        }
+        self.reveal = true;
+        self.dirty |= topic::EDIT;
+        true
     }
     /// Whether what is in a field is read from right to left. An empty one waits for the language of the interface.
     fn reads_left(&self, f: Field) -> bool {
@@ -1426,14 +1449,50 @@ impl App {
     /// Typing into a field; `true` when it changed the text.
     fn edit_key(&mut self, f: Field, k: VIRTUAL_KEY, ctrl: bool, shift: bool) -> bool {
         let host = self.link_host();
-        let k = if self.reads_left(f) { turned(k) } else { k };
+        if f == Field::NoteBody && k == VK_V && ctrl {
+            if let Some(clip) = clipboard::read_changed(host, &mut 0) {
+                match clip {
+                    clipboard::Clip::Text(s) => {
+                        let t = self.st.drafts.entry(f).or_insert_with(|| TextBox::new_multiline(""));
+                        t.multiline = true;
+                        t.insert(&s);
+                        self.dirty |= topic::EDIT;
+                        return true;
+                    }
+                    clipboard::Clip::Png(b) => {
+                        return self.notes_attach_png_bytes(&b);
+                    }
+                    clipboard::Clip::Image(p) => {
+                        return self.notes_attach_pixels(&p);
+                    }
+                    clipboard::Clip::Files(files) => {
+                        let mut any = false;
+                        for path in files {
+                            let low = path.to_ascii_lowercase();
+                            if [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"].iter().any(|ext| low.ends_with(ext)) {
+                                any |= self.notes_attach_image_path(&path);
+                            } else {
+                                let t = self.st.drafts.entry(f).or_insert_with(|| TextBox::new_multiline(""));
+                                t.multiline = true;
+                                t.insert(&path);
+                                any = true;
+                            }
+                        }
+                        self.dirty |= topic::EDIT;
+                        return any;
+                    }
+                }
+            }
+            return false;
+        }
+        let k = if f != Field::NoteBody && self.reads_left(f) { turned(k) } else { k };
         let t = self.st.drafts.entry(f).or_default();
         let before = t.text.clone();
         match k {
             VK_LEFT => t.go(if ctrl { Move::WordLeft } else { Move::Left }, shift),
             VK_RIGHT => t.go(if ctrl { Move::WordRight } else { Move::Right }, shift),
-            VK_HOME => t.go(Move::Start, shift),
-            VK_END => t.go(Move::End, shift),
+            VK_HOME => t.go(if f == Field::NoteBody && !ctrl { Move::LineStart } else { Move::Start }, shift),
+            VK_END => t.go(if f == Field::NoteBody && !ctrl { Move::LineEnd } else { Move::End }, shift),
             VK_BACK => t.delete(if ctrl { Move::WordLeft } else { Move::Left }),
             VK_DELETE => t.delete(if ctrl { Move::WordRight } else { Move::Right }),
             VK_A if ctrl => t.select_all(),
@@ -1523,6 +1582,13 @@ impl App {
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
+            Field::NoteTitle | Field::NoteBody => {
+                self.notes_sync_drafts();
+                self.unsaved.notes = true;
+                self.later(Tick::Save, 600);
+                self.reveal = true;
+                self.dirty |= topic::LISTS;
+            }
             _ => {}
         }
     }
@@ -1550,6 +1616,56 @@ impl App {
         let menu = self.shown.menu.is_some();
         let letters = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Letters));
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        if !menu && self.focus.is_none() && self.st.field == Some(Field::NoteBody) {
+            use smooth_core::edit::FormatAction;
+            match k {
+                VK_RETURN if ctrl => {
+                    self.notes_save();
+                    return;
+                }
+                VK_RETURN => {
+                    let t = self.st.drafts.entry(Field::NoteBody).or_insert_with(|| TextBox::new_multiline(""));
+                    t.multiline = true;
+                    t.insert_newline();
+                    self.edited(Field::NoteBody);
+                    self.dirty |= topic::EDIT;
+                    return;
+                }
+                VK_UP | VK_DOWN => {
+                    self.move_visual_vertical(k == VK_UP, shift);
+                    return;
+                }
+                VK_B if ctrl && !shift => {
+                    self.notes_format(FormatAction::Bold);
+                    return;
+                }
+                VK_I if ctrl && !shift => {
+                    self.notes_format(FormatAction::Italic);
+                    return;
+                }
+                VK_U if ctrl && !shift => {
+                    self.notes_format(FormatAction::Underline);
+                    return;
+                }
+                VK_X if ctrl && shift => {
+                    self.notes_format(FormatAction::Strike);
+                    return;
+                }
+                VK_L if ctrl && shift => {
+                    self.notes_format(FormatAction::Bullet);
+                    return;
+                }
+                VK_S if ctrl => {
+                    self.notes_save();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if !menu && self.focus.is_none() && self.st.field == Some(Field::NoteTitle) && k == VK_TAB && !shift {
+            self.set_field(Some(Field::NoteBody));
+            return;
+        }
         match k {
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && self.move_tile(k) => return,
             VK_ESCAPE if menu => return self.leave_menu(),
@@ -1732,7 +1848,7 @@ impl App {
         let here = match self.focus.filter(|f| f.1 == slot).and_then(|f| s.page.place(f.2)) {
             Some(r) => r,
             None => match self.st.field.and_then(|f| s.page.edit(f)) {
-                Some((r, _)) => r,
+                Some((r, _, _)) => r,
                 None => return self.step(1),
             },
         };

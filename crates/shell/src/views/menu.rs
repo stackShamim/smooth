@@ -367,6 +367,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![
                 i(g::PASTE, tr("Paste"), Act::Paste(*id)),
                 i(g::COPY, tr("Copy"), Act::StashCopy(*id)),
+                i(g::NOTE, tr("Save to Notes"), Act::NoteFromStash(*id)),
                 i(if x.pinned { g::UNPIN } else { g::PIN }, if x.pinned { tr("Unpin") } else { tr("Keep") }, Act::StashPin(*id)),
                 None,
             ];
@@ -391,6 +392,75 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
             }
             v.push(bad(g::DELETE, tr("Delete"), Act::StashDelete(*id)));
+            v
+        }
+        Menu::QuickNote => {
+            let mut v = vec![
+                i(g::ADD, tr("New note"), Act::NoteNew),
+                i(g::WINDOW, tr("Open in Obsidian"), Act::NoteOpenObsidian),
+                i(g::COPY, tr("Copy as Markdown"), Act::NoteCopyMarkdown),
+                i(g::REFRESH, tr("Refresh"), Act::NoteRefresh),
+            ];
+            if let Some(target) = st.note_target_path() {
+                v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(target.to_string_lossy().into_owned())));
+            }
+            v.extend([None, i(g::SETTINGS, tr("Notes settings"), Act::Open(What::Settings(Page::Notes)))]);
+            if let Some(id) = st.active_note.clone() {
+                v.push(bad(g::DELETE, tr("Delete note"), Act::NoteDelete(id)));
+            }
+            v
+        }
+        Menu::NoteInsert => {
+            let mut v = vec![];
+            for item in st.stash.items.iter().take(8) {
+                let glyph = match &item.kind {
+                    StashKind::Image(_) => g::PICTURE,
+                    StashKind::Files(_) => g::FILE,
+                    StashKind::Code { .. } => g::KEY,
+                    StashKind::Text(_) => {
+                        if item.link().is_some() {
+                            g::LINK
+                        } else {
+                            g::TEXT
+                        }
+                    }
+                };
+                let label: String = super::clips::title(item).chars().take(36).collect();
+                v.push(i(glyph, &label, Act::NoteInsertStash(item.id)));
+            }
+            if v.is_empty() {
+                v.push(Some(Item { glyph: QUESTION, label: tr("Clipboard is empty").into(), act: Act::None, bad: false }));
+            } else {
+                v.push(None);
+                v.push(i(g::STASH, tr("Show everything"), Act::Open(What::Clips)));
+            }
+            v
+        }
+        Menu::ObsidianVault => {
+            let cur = st.cfg.notes.vault.as_str();
+            let mut v: Vec<Option<Item>> = st
+                .obsidian
+                .vaults
+                .iter()
+                .map(|vault| {
+                    let on = vault.path.eq_ignore_ascii_case(cur);
+                    i(if on { g::CHECK } else { NONE }, &vault.name, Act::NotesSelectVault(vault.path.clone()))
+                })
+                .collect();
+            if !v.is_empty() {
+                v.push(None);
+            }
+            v.push(i(g::FOLDER, tr("Choose folder…"), Act::NotesChooseVault));
+            v.push(i(g::REFRESH, tr("Scan again"), Act::NotesScanObsidian));
+            v
+        }
+        Menu::ObsidianFolder => {
+            let cur = st.cfg.notes.folder.as_str();
+            let mut v = vec![i(if cur.is_empty() { g::CHECK } else { NONE }, tr("Vault root"), Act::NotesSelectFolder(String::new()))];
+            for f in &st.obsidian.folders {
+                let on = f.eq_ignore_ascii_case(cur);
+                v.push(i(if on { g::CHECK } else { NONE }, f, Act::NotesSelectFolder(f.clone())));
+            }
             v
         }
     }

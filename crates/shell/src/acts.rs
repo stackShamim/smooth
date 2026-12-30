@@ -361,6 +361,12 @@ impl App {
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
+                if t == Tab::QuickNotes {
+                    if self.st.quick_notes.is_empty() {
+                        self.notes_load(false);
+                    }
+                    self.after(Tick::NotesWatch, 2000);
+                }
                 if self.screen(at.monitor).is_some_and(|s| crate::views::crowded_out(&self.st, s.ctx)) {
                     self.st.month = false;
                 }
@@ -772,6 +778,40 @@ impl App {
                     util::run(&util::explorer(), "", false);
                 }
             }),
+            Act::NoteNew => self.notes_new(),
+            Act::NoteSelect(id) => {
+                self.notes_select(id);
+                if self.panel() != Some(&What::Widget(smooth_core::config::Island::Notes)) {
+                    self.open(What::Widget(smooth_core::config::Island::Notes), Some(at.monitor), None);
+                }
+            }
+            Act::NoteDelete(id) => self.notes_delete(id),
+            Act::NoteListToggle => {
+                if self.unsaved.notes && matches!(self.st.notes_health, NotesHealth::Ready) {
+                    self.notes_save();
+                }
+                self.set_field(None);
+                self.st.notes_list ^= true;
+                self.dirty |= topic::VIEW | topic::LISTS;
+            }
+            Act::NotePinToggle => {
+                self.st.notes_pinned ^= true;
+                self.dirty |= topic::VIEW;
+            }
+            Act::NoteClearSource => self.notes_clear_source(),
+            Act::NoteFormat(f) => self.notes_format(f),
+            Act::NoteScreenshot => self.notes_screenshot(),
+            Act::NoteInsertStash(id) => self.notes_from_stash(id, false),
+            Act::NoteFromStash(id) => self.notes_from_stash(id, true),
+            Act::NoteRemoveEmbed(name) => self.notes_remove_embed(&name),
+            Act::NoteOpenObsidian => self.notes_open_obsidian(),
+            Act::NoteCopyMarkdown => self.notes_copy_markdown(),
+            Act::NoteRefresh => self.notes_load(true),
+            Act::NoteRecoverCreate => self.notes_recover_create(),
+            Act::NotesScanObsidian => self.notes_scan(),
+            Act::NotesChooseVault => jobs::choose_vault(&self.link),
+            Act::NotesSelectVault(p) => self.set(move |c| c.notes.vault = p.clone()),
+            Act::NotesSelectFolder(f) => self.set(move |c| c.notes.folder = f.clone()),
         }
         if done {
             self.leave_menu();
@@ -1175,7 +1215,15 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
+            Field::Name | Field::Words | Field::Engine | Field::Github | Field::NotesFolder | Field::NotesFile => self.set_field(None),
+            Field::HomeNote => {
+                if !text.is_empty() {
+                    self.notes_quick_add(text);
+                    clear(self);
+                }
+            }
+            Field::NoteTitle => self.set_field(Some(Field::NoteBody)),
+            Field::NoteBody => {}
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -1197,6 +1245,14 @@ impl App {
             Field::Github => {
                 let name = feeds::github_user(&t).to_string();
                 self.set(|c| c.feeds.github = name)
+            }
+            Field::NotesFolder => self.set(|c| c.notes.folder = t),
+            Field::NotesFile => self.set(|c| c.notes.file = t),
+            Field::NoteTitle | Field::NoteBody => {
+                self.notes_sync_drafts();
+                if self.unsaved.notes {
+                    self.notes_save();
+                }
             }
             _ => {}
         }

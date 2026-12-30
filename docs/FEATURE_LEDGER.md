@@ -79,6 +79,34 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 
 ---
 
+## Verified Screenshots (Live `/wingmode` Evidence)
+
+All live bar/panel shots captured on the **main (primary) 1920×1080 screen** via `wingmode.exe shot --monitor 0`; Settings shots captured via `wingmode:look`.
+
+### `cli-smoothctl` — Live `stackedctl` Focus Pill & Primary Bar
+![Stacked primary bar with live 15:00 Focus pill](assets/verified/cli-smoothctl/bar-focus-pill.png)
+
+### `ai-antigravity` & `ai-opencode` — Live AI Limits Panel & Settings
+![AI limits panel showing Antigravity and OpenCode](assets/verified/ai-antigravity/panel.png)
+![AI limits settings page](assets/verified/ai-antigravity/settings.jpg)
+
+### `prod-obsidian-gcal` — Obsidian Quick Notes Tab, Home Panel & Settings
+![Home panel showing Notes 1 tab](assets/verified/prod-obsidian-gcal/home-panel.png)
+![Obsidian Quick Notes tab live](assets/verified/prod-obsidian-gcal/notes-tab.png)
+![Notes settings page](assets/verified/prod-obsidian-gcal/settings.jpg)
+
+### `vertical-phonelink` — Start Menu & Phone Link Panel Toggle
+![Start menu on primary screen](assets/verified/vertical-phonelink/start-menu.png)
+![Start and search settings showing Phone Link panel](assets/verified/vertical-phonelink/settings.jpg)
+
+### `search-everything` — Everything Sort File Results
+![Start and search settings showing Sort file results](assets/verified/search-everything/settings.jpg)
+
+### `hw-logitech-batt` — Batteries of Devices
+![Islands settings showing Batteries of devices](assets/verified/hw-logitech-batt/settings.jpg)
+
+---
+
 ## Update Protocol (For Future Agent Runs)
 
 When `python scripts/analyze_forks.py --download-images` detects new commits or forks:

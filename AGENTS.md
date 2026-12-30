@@ -86,10 +86,12 @@ Before merging any feature branch into `main` or marking a ledger row `Ported`:
 5. **Live per-feature visual verification via `/wingmode`:**
    - **Always stop any old running instance first** (`stacked.exe --quit`, wait 2s) so the single-instance mutex never leaves an older build running when launching the new exe.
    - Launch `stacked.exe --try` in a persistent daemon session (`Start-Process -FilePath "...\target\fast\stacked.exe" -ArgumentList "--try" -Wait` with `IsDaemon: true`) so the shell job object does not kill it early.
-   - Wait 2–3 seconds, then **navigate directly to every newly added/changed feature** (Settings page, toggle, panel, bar island, or `stackedctl.exe` IPC state) — do NOT just screenshot the default idle bar or General tab.
-   - Capture a `wingmode:look` (`screenshot: true`) **for each feature**, open and inspect it directly (`read_file`), and **cross-match** what is visible against the feature's spec (zero clipping, overlap, missing labels, or regressions; Windows taskbar untouched).
-   - If a feature requires hardware/external setup (e.g. Logitech HID++ device, Phone Link, Obsidian vault), verify its Settings page, toggle, and empty/unconnected state are visible and accurate, and note the exact prerequisite.
-   - Clean up any test state (`stackedctl focus stop`, remove test to-dos, etc.) and shut down cleanly with `stacked.exe --quit` (unless the user is actively inspecting it).
+   - **Always open/verify on the main (primary) screen** (not a secondary monitor). On multi-monitor setups, check `wingmode` screenshot dimensions (`1456×819` landscape = primary; `819×1456` portrait = secondary) and interact with the primary monitor's bar directly.
+   - **Capture ALL related surfaces of every feature** — not just the Settings page! Include the bar island, open panel/card, Start/Home integration, active/toggled state, and CLI output where applicable.
+   - Capture each screenshot via `wingmode:look` (`screenshot: true`), open and inspect it directly (`read_file`), and **cross-match** what is visible against the feature's spec (zero clipping, overlap, missing labels, or regressions; Windows taskbar untouched).
+   - If a feature requires hardware/external setup (e.g. Logitech HID++ device, Phone Link, Obsidian vault), verify its Settings page, toggled-on controls, and empty/unconnected panel state, and note the exact prerequisite.
+   - **Save & attach verified screenshots into [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md)** under `docs/assets/verified/<slot>/<name>.jpg` so future reviewers and humans have visual proof next to each ledger entry.
+   - Clean up any test state (`stackedctl focus stop`, restore temporary toggles, remove test to-dos) and shut down cleanly with `stacked.exe --quit` (unless the user is actively inspecting it).
 6. **Document exact manual-test paths ("Where to Find It"):**
    - In every PR/summary report and in [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md), list the **exact navigation path** for each feature (Settings page → section → toggle/control, island name, shortcut, CLI command, or prerequisite) so a human tester can verify it immediately without digging through the app.
 7. Update [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md) with exact `source fork`, `commit SHA`, `Cargo flag`, `where to find`, and `status`

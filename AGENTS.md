@@ -83,13 +83,17 @@ Before merging any feature branch into `main` or marking a ledger row `Ported`:
 2. `cargo clippy --all-targets` (no new warnings in touched code)
 3. `cargo test --workspace` (include unit tests for new `crates/core` logic)
 4. `cargo build --profile fast` (outputs `target/fast/stacked.exe` and `target/fast/stackedctl.exe`)
-5. **Live visual verification via `/wingmode`:**
+5. **Live per-feature visual verification via `/wingmode`:**
+   - **Always stop any old running instance first** (`stacked.exe --quit`, wait 2s) so the single-instance mutex never leaves an older build running when launching the new exe.
    - Launch `stacked.exe --try` in a persistent daemon session (`Start-Process -FilePath "...\target\fast\stacked.exe" -ArgumentList "--try" -Wait` with `IsDaemon: true`) so the shell job object does not kill it early.
-   - Wait 2–3 seconds, exercise the new feature (e.g. UI state, settings toggle, or `stackedctl.exe` IPC), then call `wingmode:look` with `screenshot: true`.
-   - Open and inspect the captured screenshot directly (`read_file`) to confirm zero visual clipping, overlap, or regressions — and verify the Windows taskbar remains untouched.
-   - Clean up any test state (`stackedctl focus stop`, remove test to-dos, etc.) and shut down cleanly with `stacked.exe --quit`.
-6. Update [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md) with exact `source fork`, `commit SHA`, `Cargo flag`, and `status`
-7. Note any notable **binary size delta** or **idle CPU / background thread** impact in the PR/commit message
+   - Wait 2–3 seconds, then **navigate directly to every newly added/changed feature** (Settings page, toggle, panel, bar island, or `stackedctl.exe` IPC state) — do NOT just screenshot the default idle bar or General tab.
+   - Capture a `wingmode:look` (`screenshot: true`) **for each feature**, open and inspect it directly (`read_file`), and **cross-match** what is visible against the feature's spec (zero clipping, overlap, missing labels, or regressions; Windows taskbar untouched).
+   - If a feature requires hardware/external setup (e.g. Logitech HID++ device, Phone Link, Obsidian vault), verify its Settings page, toggle, and empty/unconnected state are visible and accurate, and note the exact prerequisite.
+   - Clean up any test state (`stackedctl focus stop`, remove test to-dos, etc.) and shut down cleanly with `stacked.exe --quit` (unless the user is actively inspecting it).
+6. **Document exact manual-test paths ("Where to Find It"):**
+   - In every PR/summary report and in [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md), list the **exact navigation path** for each feature (Settings page → section → toggle/control, island name, shortcut, CLI command, or prerequisite) so a human tester can verify it immediately without digging through the app.
+7. Update [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md) with exact `source fork`, `commit SHA`, `Cargo flag`, `where to find`, and `status`
+8. Note any notable **binary size delta** or **idle CPU / background thread** impact in the PR/commit message
 
 ---
 

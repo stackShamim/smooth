@@ -40,10 +40,10 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 | `visual-liquid-glass` | D3D11 Liquid Glass / refraction (pick **1**) | `Aluokaking/smooth` (behind 0) *or* `Walifun/Smooth-U` (behind 5, 109★) | `RuslanAdyghe`, `123gg456atonix`, `basarersek`, `pmwork-personal`, `haxllo`, `verf1x`, `jing378`, `vietanh1109ab` | `feat-liquid-glass` | Planned |
 | `notif-top-island` | Animated top notification island w/ countdown ring | `Pancer101/smooth` (behind 0) | `ahmedebaya`, `alessandroferraridev` | core | Planned |
 | `telemetry-cpu-mem` | Per-core CPU graph + stacked memory bar + clickable rows | `Agomy/smooth-extended` (behind 0) | `callmedinh-bmt`, `links-dev`, `mohmmed50`, `sTim1312` | core | Planned |
-| `hw-logitech-batt` | Logitech wireless & controller batteries | `AkiVonAkira/smooth` (`27aadf8`) | `pep287`, `hhormax`, `Falmz/Opal` | core | Ported |
+| `hw-logitech-batt` | Logitech wireless & controller batteries | `AkiVonAkira/smooth` (`27aadf8`) | `pep287`, `hhormax`, `Falmz/Opal` | core | Ported — **Settings → Islands → `Batteries of devices`** *(reveals `Show percentages` when on)* |
 | `apps-recent-bt` | Zed/VS Code/RDP hover-expand recent + BT pairing | `wy122804912/smooth` (behind 0) | `aovkk02-spec`, `spankersq`, `t-aayu` | core | Planned |
-| `vertical-phonelink` | Phone Link HUD + 2-col upright tray + 80 ms hover | `sabinoprograma/smooth` (`d6c95e7`) | — | core | Ported |
-| `prod-obsidian-gcal` | Obsidian Quick Notes (+ 2-way Google Calendar queued) | `ahmedebaya/smooth` (`cd7840a`, Quick Notes) | `Dago0025`, `MMETehrani` | `feat-google-sync` | Partial (Notes Ported) |
+| `vertical-phonelink` | Phone Link HUD + 2-col upright tray + 80 ms hover | `sabinoprograma/smooth` (`d6c95e7`) | — | core | Ported — **Settings → Start and search → `Phone Link panel`** *(+ `Show all tray icons` on Islands)* |
+| `prod-obsidian-gcal` | Obsidian Quick Notes (+ 2-way Google Calendar queued) | `ahmedebaya/smooth` (`cd7840a`, Quick Notes) | `Dago0025`, `MMETehrani` | `feat-google-sync` | Partial (Notes Ported) — **Settings → `Notes`** *(own sidebar page!)* |
 | `mac-minimize-badge` | Minimize-to-icon animation + red unread badge counts | `by-sonic/smooth-ru` (behind 0, 34★) | `Zaboon`, `iamhalis`, `ThanhThien-coder`, `igonigonzalez` | core | Planned |
 | `time-alarms-shutdown` | Alarms, reminders, shutdown timer, cover colors | `basarersek/smooth` (behind 0, 7★) | — | core | Planned |
 | `search-spotlight` | Centered Spotlight launcher (40% work area) | `Aluokaking/smooth` (behind 0) | `IcekingJason/Velour` | core | Planned |

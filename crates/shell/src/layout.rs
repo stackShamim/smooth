@@ -242,6 +242,7 @@ pub fn follow_island(edge: Edge, at: (f32, f32), was: Rect, is: Rect) -> (f32, f
     edge.turn((is + (x - was).clamp(0.0, len), y))
 }
 /// A corner of the screen, clear of the bar.
+#[cfg(test)]
 pub fn corner(st: &State, ctx: Ctx, c: Corner, s: (f32, f32)) -> Rect {
     let far = |edge: Edge| if st.cfg.bar.edge == edge { strip(st) + MARGIN } else { MARGIN };
     if c == Corner::TopCenter {

@@ -586,7 +586,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
         }
         f.gap(4.0);
     } else {
-        let step = if f.down { 26.0 } else { 26.0 };
+        let step = 26.0;
         for &i in &pins[..visible] {
             f.add(step, |ui, r| super::quick::tray_icon(ui, i, r.center(step, step)));
         }
@@ -1116,6 +1116,7 @@ fn place(r: Rect, icon: f32, edge: Edge) -> Rect {
     rect(r.cx() - icon / 2.0 + x, r.cy() - icon / 2.0 + y, icon, icon)
 }
 /// The marks under an app icon: one for a single window, or one per open window (up to four) so multiple windows are visible at a glance.
+#[allow(clippy::too_many_arguments)]
 fn window_marks(r: Rect, icon_w: f32, edge: Edge, c: Palette, lines: bool, on: bool, alert: bool, windows: &[isize], active: isize, key: &str, out: &mut Vec<Sprite>) {
     let shown = windows.len().min(4);
     if shown == 0 {

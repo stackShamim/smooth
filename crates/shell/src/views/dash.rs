@@ -375,7 +375,7 @@ pub fn detail_size(st: &State, ctx: Ctx, i: Island) -> (f32, f32) {
     let h = match i {
         Island::Cpu => {
             let n = s.cores.len().max(1);
-            let cols = if n <= 4 { 2 } else if n <= 16 { 2 } else { 4 };
+            let cols = if n <= 16 { 2 } else { 4 };
             let rows = n.div_ceil(cols);
             let core_h = if cols == 2 { 76.0 } else { 54.0 };
             let clock_h = if s.clock.is_some() { 82.0 } else { 0.0 };

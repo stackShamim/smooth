@@ -12,7 +12,7 @@ use smooth_compose::parts::{CountdownRing, Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
 use smooth_core::color::Color;
-use smooth_core::config::{Backing, Corner, Edge, Island, StartAt, SwitcherAt, TrayDrop};
+use smooth_core::config::{Backing, Edge, Island, StartAt, SwitcherAt, TrayDrop};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Spring};
@@ -624,7 +624,6 @@ impl Overlay {
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
-        let card = self.card(st).map(|c| Panel { what: What::Note, monitor: self.m.id, from: layout::corner(st, self.ctx, c, views::size(st, &sh, self.ctx, &What::Note)) });
         // On a screen where its island is left out, a panel floats.
         let owner = |w: &What| grows_from(st, w).filter(|o| st.islands_on(self.m.id).any(|i| i == *o));
         let grown = panel.as_ref().and_then(|p| Some((owner(&p.what)?, views::size(st, &sh, self.ctx, &p.what))));
@@ -794,7 +793,7 @@ impl Overlay {
             (&mut self.sheet, sheet, if at_bar { grow } else { (0.5, 0.5) }),
             // It opens to where one reads on.
             (&mut self.menu, menu, (st.rtl as u8 as f32, 0.0)),
-            (&mut self.note, card, (0.5, 0.5)),
+            (&mut self.note, None, (0.5, 0.5)),
             (&mut self.tip, tip, grow),
         ];
         for (slot, want, anchor) in slots {
@@ -1094,11 +1093,6 @@ impl Overlay {
             self.mask(st);
         }
         by
-    }
-
-    /// The corner of this screen that a notification shows in now, if it has a card.
-    pub fn card(&self, st: &State) -> Option<Corner> {
-        st.card(self.m.id).filter(|_| !self.kept_off || st.cfg.alerts.over_full)
     }
 
     /// The picture of a carried window, if any of it is on this screen.

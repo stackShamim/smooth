@@ -971,6 +971,7 @@ impl Page {
         self.part(p).is_none_or(|b| r.bottom() > b.area.y + 2.0 && r.y < b.area.bottom() - 2.0)
     }
     /// Draggable app spots inside the scrollable body, in page coordinates: `(drag_key, app_id, rect)`.
+    #[allow(clippy::type_complexity)]
     pub fn body_apps(&self) -> Option<(Rect, Vec<(String, String, Rect)>)> {
         let b = self.body.as_ref()?;
         let cells = b

@@ -353,7 +353,10 @@ impl App {
                 self.act(Act::Url(link), at);
             }
             Act::Snooze => {
-                if let Some(Toast { to: To::Timer(focus), .. }) = self.st.toast {
+                if self.st.ring.is_some() {
+                    self.ring_snooze();
+                    self.dismiss(0);
+                } else if let Some(Toast { to: To::Timer(focus), .. }) = self.st.toast {
                     self.dismiss(0);
                     self.timer(Timer::new(5 * 60, focus));
                 }

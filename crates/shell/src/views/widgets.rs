@@ -186,8 +186,10 @@ fn more_apps(ui: &mut Ui) {
         let mut line = a.cut_top(86.0);
         for t in row {
             let r = line.cut_left(84.0).inset(2.0, 2.0);
-            let AppButton { name, act, menu, .. } = button(st, t);
-            ui.spot(r, &name, 14.0, act).alt = menu;
+            let AppButton { name, act, menu, key } = button(st, t);
+            let s = ui.spot(r, &name, 14.0, act);
+            s.alt = menu;
+            s.drag = Some(key);
             let icon = rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0);
             ui.picture(&IconRef::App(t.id.clone()), icon);
             if let Some(b) = st.badge(t) {

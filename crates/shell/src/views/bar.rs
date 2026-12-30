@@ -1004,7 +1004,7 @@ pub struct AppButton {
     pub name: String,
     pub act: Act,
     pub menu: Act,
-    key: String,
+    pub key: String,
 }
 pub fn button(st: &State, t: &smooth_core::tasks::Task) -> AppButton {
     let id = t.id.clone();

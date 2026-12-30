@@ -970,6 +970,17 @@ impl Page {
     pub fn in_view(&self, p: Place, r: Rect) -> bool {
         self.part(p).is_none_or(|b| r.bottom() > b.area.y + 2.0 && r.y < b.area.bottom() - 2.0)
     }
+    /// Draggable app spots inside the scrollable body, in page coordinates: `(drag_key, app_id, rect)`.
+    pub fn body_apps(&self) -> Option<(Rect, Vec<(String, String, Rect)>)> {
+        let b = self.body.as_ref()?;
+        let cells = b
+            .out
+            .spots
+            .iter()
+            .filter_map(|s| Some((s.drag.clone()?, s.act.app()?.to_owned(), s.r.offset(b.area.x, b.area.y - b.scroll))))
+            .collect();
+        Some((b.area, cells))
+    }
     /// All places in reading order: what is above a scrolled part, the part itself, the rest.
     pub fn order(&self) -> Vec<Place> {
         let mut chrome: Vec<usize> = (0..self.out.spots.len()).collect();

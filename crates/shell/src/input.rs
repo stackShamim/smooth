@@ -12,7 +12,7 @@ use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev, Touch};
 use smooth_compose::reading::starts_rtl;
-use smooth_core::config::{Bar, General, Island, Scrolling, TrayDrop, Wheel};
+use smooth_core::config::{Bar, Edge, General, Island, Scrolling, TrayDrop, Wheel};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::finger::{self, Finger, Lift, Step, Under};
 use smooth_core::i18n::{plural, tr};
@@ -49,8 +49,8 @@ pub enum Grab {
     Text(Field, Slot),
     /// A list by the mark at its edge, and how far down the mark.
     Scroll(Slot, f32),
-    /// An app being moved along the bar, by its picture.
-    App(String, isize),
+    /// An app being moved along the bar or out of the overflow popup, by its picture.
+    App(String, isize, Slot),
     /// A tile of Start, and its picture once it moves.
     Start {
         win: isize,
@@ -229,14 +229,18 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
-                    (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG && !self.st.cfg.bar.locked => {
-                        let place = *place;
+                    (slot, Some(key)) if far > APP_DRAG && self.is_apps_slot(slot) && !self.st.cfg.bar.locked => {
+                        let (slot, place) = (*slot, *place);
                         self.hide_tip();
-                        self.feel(n, Slot::Bar(Island::Apps), place, None);
-                        self.grab = Grab::App(key, h);
-                        self.drag_app(n, at);
+                        self.squeeze(n, slot, false);
+                        self.feel(n, slot, place, None);
+                        if slot == Slot::Pop {
+                            self.point(n, None);
+                        }
+                        self.grab = Grab::App(key, h, slot);
+                        self.drag_app(n, x, y, at);
                     }
-                    (slot, Some(key)) if far > APP_DRAG && *slot != Slot::Bar(Island::Apps) && !self.st.cfg.bar.locked => {
+                    (slot, Some(key)) if far > APP_DRAG && !self.is_apps_slot(slot) && !self.st.cfg.bar.locked => {
                         let (slot, place) = (*slot, *place);
                         self.hide_tip();
                         self.squeeze(n, slot, false);
@@ -281,7 +285,7 @@ impl App {
                 let (slot, d) = (*slot, *d);
                 self.scroll_to(n, slot, y - d);
             }
-            Grab::App(..) => self.drag_app(n, at),
+            Grab::App(..) => self.drag_app(n, x, y, at),
             Grab::Start { .. } => self.drag_pin(n, x, y),
             Grab::Rim(i, px, py) => {
                 if (x - px).hypot(y - py) > ISLAND_DRAG && self.can_drag(n, *i) {
@@ -847,7 +851,8 @@ impl App {
                 self.feel(n, slot, place, None);
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
-            Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::App(id, win, slot) if win == h && button == Button::Left => self.drop_app(n, &id, slot, x, y),
+            Grab::App(_, win, slot) => self.cancel_app(win, slot),
             Grab::Start { win, .. } => {
                 self.cancel(Tick::StartGroup);
                 self.dirty |= topic::SEARCH;
@@ -882,11 +887,7 @@ impl App {
                 }
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
-            Grab::App(id, win) => {
-                if let Some(n) = self.index(win) {
-                    self.drop_app(n, &id);
-                }
-            }
+            Grab::App(_, win, slot) => self.cancel_app(win, slot),
             Grab::Start { win, .. } => {
                 self.cancel(Tick::StartGroup);
                 self.st.pin_drag = None;
@@ -1016,10 +1017,51 @@ impl App {
         self.dirty |= topic::SEARCH;
     }
 
-    /// `x`: where along the bar the pointer is, also for the two after this.
-    fn drag_app(&mut self, n: usize, x: f32) {
-        let Grab::App(key, _) = &self.grab else { return };
-        let key = key.clone();
+    fn cancel_app(&mut self, win: isize, slot: Slot) {
+        for s in &mut self.screens {
+            s.let_go(self.motion, true);
+        }
+        if let Some(n) = self.index(win) {
+            let _ = self.screens[n].with(&self.st, self.motion, slot, |_, s| s.page.held = None);
+        }
+        self.dirty |= topic::APPS | topic::VIEW;
+    }
+
+    fn is_apps_slot(&self, slot: &Slot) -> bool {
+        matches!(slot, Slot::Bar(Island::Apps)) || matches!(slot, Slot::Pop if self.panel() == Some(&What::Widget(Island::Apps)))
+    }
+
+    /// `at`: where along the bar the pointer is.
+    fn drag_app(&mut self, n: usize, x: f32, y: f32, at: f32) {
+        let Grab::App(key, win, slot) = &self.grab else { return };
+        let (key, win, slot) = (key.clone(), *win, *slot);
+        if self.screens[n].input != win || !self.is_apps_slot(&slot) {
+            return;
+        }
+        if slot == Slot::Pop {
+            let Some(s) = self.screens[n].surface(Slot::Pop) else { return };
+            let Some((area, raw_cells)) = s.page.body_apps() else { return };
+            let (ox, oy) = (s.rect.x, s.rect.y);
+            let area = area.offset(ox, oy);
+            let cells: Vec<_> = raw_cells.into_iter().map(|(k, app, r)| (k, app, r.offset(ox, oy))).collect();
+            let Some(from) = cells.iter().position(|c| c.0 == key) else { return };
+            let app_id = cells[from].1.clone();
+            if let Some(b) = self.st.app_icon(&app_id) {
+                for sc in &mut self.screens {
+                    let _ = sc.hold(self.motion, &b, (36.0, 36.0), self.last, 0.0);
+                }
+            }
+            if !area.contains(x, y) {
+                return;
+            }
+            let rects: Vec<_> = cells.iter().map(|(_, app, r)| (app.clone(), *r)).collect();
+            let Some(to) = grid_cell(&rects, x, y) else { return };
+            // The windows of an app stay together.
+            if cells[to].1 != app_id && move_to_app(&mut self.st.order, &app_id, &cells[to].1) {
+                self.windows();
+            }
+            return;
+        }
         let (scale, edge) = (self.screens[n].scale, self.screens[n].edge);
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
         let start = edge.turn((s.rect.x, s.rect.y)).0;
@@ -1029,25 +1071,51 @@ impl App {
         let Some(from) = all.iter().position(|c| *c.1 == key) else { return };
         let centres: Vec<(String, f32)> = all.iter().map(|(p, _, id)| (id.to_string(), way * (edge.turn(p.r.center_point()).0 + start))).collect();
         // Not over the Start button or another island.
-        let at = way * (way * x).clamp(centres[0].1, centres[centres.len() - 1].1) - start;
-        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.carry(edge, &key, at, scale));
+        let carry_at = way * (way * at).clamp(centres[0].1, centres[centres.len() - 1].1) - start;
+        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.carry(edge, &key, carry_at, scale));
         // The others make room.
-        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, way * x);
+        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, way * at);
         // The windows of an app stay together.
-        if centres[to].0 != centres[from].0 {
-            let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
-            if let (Some(a), Some(b)) = (place(&self.st, &centres[from].0), place(&self.st, &centres[to].0)) {
-                move_item(&mut self.st.order, a, b);
-                self.windows();
-            }
+        if centres[to].0 != centres[from].0 && move_to_app(&mut self.st.order, &centres[from].0, &centres[to].0) {
+            self.windows();
         }
     }
-    fn drop_app(&mut self, n: usize, _id: &str) {
-        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.held = None);
-        self.dirty |= topic::APPS;
-        let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
-        if pins != self.st.pins() {
-            self.set(|c| c.bar.pins = Some(pins));
+    fn drop_app(&mut self, n: usize, key: &str, source: Slot, x: f32, y: f32) {
+        self.cancel_app(self.screens[n].input, source);
+        let mut pins = self.st.pins().to_vec();
+        if source == Slot::Pop {
+            let screen = &self.screens[n];
+            if !self.is_apps_slot(&source) || !self.shown.panel.as_ref().is_some_and(|p| p.monitor == screen.m.id) {
+                return;
+            }
+            if matches!(screen.hit(&self.st, x, y), Some((Slot::Bar(_), _))) {
+                let Some(pop_apps) = screen.surface(Slot::Pop).and_then(|p| p.page.body_apps()) else { return };
+                let Some((_, app_id, _)) = pop_apps.1.into_iter().find(|c| c.0 == key) else { return };
+                let Some(bar) = screen.surface(Slot::Bar(Island::Apps)) else { return };
+                let cells: Vec<_> = bar
+                    .page
+                    .out
+                    .spots
+                    .iter()
+                    .filter_map(|p| Some((p.act.app()?.to_owned(), p.r.offset(bar.rect.x, bar.rect.y))))
+                    .collect();
+                let at = screen.edge.turn((x, y)).0;
+                let Some(target) = visible_target_along(&cells, screen.edge, crate::layout::mirrored(&self.st), at) else { return };
+                if !move_to_app(&mut self.st.order, &app_id, target) {
+                    return;
+                }
+                if !pins.iter().any(|p| p == &app_id) {
+                    pins.push(app_id);
+                }
+                self.close(false);
+            }
+        }
+        let ordered = order_pins(&self.st.order, pins);
+        if ordered != self.st.pins() {
+            self.set(|c| c.bar.pins = Some(ordered));
+        }
+        if source == Slot::Pop {
+            self.windows();
         }
     }
     /// Can this island be dragged now? The settings may stay open meanwhile: they are what says that it can.
@@ -2507,5 +2575,78 @@ mod tests {
         assert!(pointer_moved(&mut origin, (505, 300)));
         assert_eq!(origin, None);
         assert!(pointer_moved(&mut origin, (500, 300)));
+    }
+}
+
+fn visible_target_along(cells: &[(String, Rect)], edge: Edge, mirrored: bool, at: f32) -> Option<&str> {
+    let way = if mirrored { -1.0 } else { 1.0 };
+    let pos = way * at;
+    cells
+        .iter()
+        .find(|c| pos <= way * edge.turn(c.1.center_point()).0)
+        .or_else(|| cells.last())
+        .map(|c| c.0.as_str())
+}
+
+fn grid_cell(cells: &[(String, Rect)], x: f32, y: f32) -> Option<usize> {
+    cells.iter().position(|c| c.1.contains(x, y))
+}
+
+fn move_to_app(order: &mut Vec<String>, id: &str, target: &str) -> bool {
+    let index = |key: &str| order.iter().position(|o| o == key);
+    let (Some(a), Some(b)) = (index(id), index(target)) else { return false };
+    move_item(order, a, b);
+    true
+}
+
+fn order_pins(order: &[String], pins: Vec<String>) -> Vec<String> {
+    let mut ordered: Vec<_> = order.iter().filter(|o| pins.contains(o)).cloned().collect();
+    ordered.extend(pins.into_iter().filter(|p| !order.contains(p)));
+    ordered
+}
+
+#[cfg(test)]
+mod overflow_tests {
+    use super::*;
+
+    #[test]
+    fn full_bar_displaces_last_even_for_existing_pin() {
+        let cells = vec![("a".into(), rect(0., 0., 40., 40.)), ("b".into(), rect(42., 0., 40., 40.))];
+        for (x, pos) in [(-10., 0), (41., 1), (400., 1)] {
+            let mut order = ["a", "b", "c", "d"].map(String::from).to_vec();
+            assert!(move_to_app(&mut order, "d", visible_target_along(&cells, Edge::Bottom, false, x).unwrap()));
+            assert_eq!(order[pos], "d");
+            assert_eq!(order[2], "b");
+            assert!(!move_to_app(&mut order, "missing", "b"));
+        }
+        assert!(visible_target_along(&[], Edge::Bottom, false, 0.).is_none());
+    }
+
+    #[test]
+    fn vertical_and_rtl_bar_target_uses_primary_axis() {
+        let vertical = vec![("a".into(), rect(0., 10., 40., 40.)), ("b".into(), rect(0., 60., 40., 40.))];
+        assert_eq!(visible_target_along(&vertical, Edge::Left, false, 20.), Some("a"));
+        assert_eq!(visible_target_along(&vertical, Edge::Left, false, 50.), Some("b"));
+        assert_eq!(visible_target_along(&vertical, Edge::Right, false, 200.), Some("b"));
+
+        let rtl = vec![("a".into(), rect(100., 0., 40., 40.)), ("b".into(), rect(40., 0., 40., 40.))];
+        assert_eq!(visible_target_along(&rtl, Edge::Bottom, true, 150.), Some("a"));
+        assert_eq!(visible_target_along(&rtl, Edge::Bottom, true, 90.), Some("b"));
+        assert_eq!(visible_target_along(&rtl, Edge::Bottom, true, 0.), Some("b"));
+    }
+
+    #[test]
+    fn grid_uses_both_axes_and_ignores_the_gap() {
+        let cells = vec![("a".into(), rect(10., 10., 80., 82.)), ("b".into(), rect(10., 96., 80., 82.))];
+        assert_eq!(grid_cell(&cells, 45., 120.), Some(1));
+        assert_eq!(grid_cell(&cells, 45., 94.), None);
+        assert_eq!(grid_cell(&cells, 45., 200.), None);
+    }
+
+    #[test]
+    fn order_pins_preserves_pins_missing_from_order() {
+        let order = ["b", "a", "c"].map(String::from).to_vec();
+        let pins = ["a", "absent", "b"].map(String::from).to_vec();
+        assert_eq!(order_pins(&order, pins), ["b", "a", "absent"].map(String::from).to_vec());
     }
 }

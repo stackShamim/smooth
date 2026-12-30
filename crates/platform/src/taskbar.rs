@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -49,13 +50,36 @@ pub fn main_bar() -> isize {
 // ours, or end in a message that no program can open this.
 const RUN: usize = 401;
 const SHOW_DESKTOP: usize = 407;
+const SHELL_APPLICATION: GUID = GUID::from_u128(0x13709620_c279_11ce_a49e_444553540000);
 
 fn command(bar: HWND, id: usize) -> bool {
     unsafe { PostMessageW(Some(bar), WM_COMMAND, WPARAM(id), LPARAM(0)).is_ok() }
 }
 /// Hide all windows, or bring back those that were hidden. Explorer keeps track of them.
 pub fn toggle_desktop() -> bool {
+    if shell_toggle_desktop() {
+        return true;
+    }
     explorer_bars().first().is_some_and(|b| command(*b, SHOW_DESKTOP))
+}
+
+/// Explorer's hidden taskbar may accept the old WM_COMMAND without changing the desktop.
+/// Shell.Application is the supported automation entry point and still works while the
+/// taskbar is replaced by Smooth.
+fn shell_toggle_desktop() -> bool {
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let ok = {
+            match CoCreateInstance::<_, IShellDispatch4>(&SHELL_APPLICATION, None, CLSCTX_LOCAL_SERVER) {
+                Ok(shell) => shell.ToggleDesktop().is_ok(),
+                Err(_) => false,
+            }
+        };
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        ok
+    }
 }
 /// Close the Start menu of Windows. The same would open it, so only for when it is open.
 pub fn close_start() {

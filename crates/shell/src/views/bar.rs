@@ -22,6 +22,26 @@ use smooth_platform::tray::Pace;
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+pub const SLOT_MIN: f32 = 22.0;
+
+/// Dynamically tighten app slot size (down to `SLOT_MIN`) so open apps stay visible on the bar
+/// instead of being hidden behind the `...` overflow button.
+pub fn app_slot(n: usize, fixed_slots: usize, room: f32) -> f32 {
+    let total = n + fixed_slots;
+    if total == 0 {
+        return SLOT;
+    }
+    ((room - 10.0) / total as f32).floor().clamp(SLOT_MIN, SLOT)
+}
+
+pub fn apps_length(st: &State, ctx: Ctx, slot: f32, titles: f32) -> f32 {
+    let tasks = st.tasks_on(ctx.monitor);
+    let start = st.cfg.bar.start_button != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty();
+    let shown = tasks.len().min(ctx.apps);
+    let more = shown < tasks.len();
+    let count = shown + start as usize + more as usize + st.cfg.bar.recycle_bin as usize;
+    10.0 + count as f32 * slot + titles
+}
 /// The sprite of the mark, among those of the apps, and the picture for it among the chosen ones.
 pub const START: &str = "start:";
 pub const BIN: &str = "shell:RecycleBinFolder";
@@ -261,6 +281,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Phone => w("Phone Link"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
@@ -486,9 +507,22 @@ pub fn status(st: &State) -> Vec<String> {
     symbols(st).iter().filter_map(words).collect()
 }
 
-/// The pinned icons, and how many of them a screen has room for. Without the arrow one place is for the number of the others.
+/// The pinned icons (or all icons when `tray_show_all` is on), and how many of them a screen has room for.
 fn pinned_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
-    let (pins, slots) = (st.tray_pins(), ((st.cfg.bar.edge.turn((ctx.w, ctx.h)).0 * 0.18 / 32.0) as usize).max(2));
+    let mut pins = st.tray_pins();
+    if st.cfg.bar.tray_show_all {
+        for i in st.tray_icons() {
+            if !pins.contains(&i) {
+                pins.push(i);
+            }
+        }
+    }
+    let long = st.cfg.bar.edge.turn((ctx.w, ctx.h)).0;
+    let slots = if st.cfg.bar.edge.upright() {
+        ((long * 0.60 / 22.0) as usize * 2).max(4)
+    } else {
+        ((long * 0.60 / 26.0) as usize).max(2)
+    };
     let visible = if pins.len() > slots && !st.cfg.bar.tray_arrow { slots - 1 } else { pins.len().min(slots) };
     (pins, visible)
 }
@@ -537,12 +571,26 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Widget(Island::Tray))).alt = Act::Open(What::Quick(Quick::Tray));
         });
     }
-    for &i in &pins[..visible] {
-        f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
+    if f.down && visible > 4 {
+        f.gap(4.0);
+        for pair in pins[..visible].chunks(2) {
+            f.add(23.0, |ui, r| {
+                let cols = r.inset(3.0, 0.0).columns(pair.len(), 3.0);
+                for (&i, cell_r) in pair.iter().zip(cols) {
+                    super::quick::tray_icon_sized(ui, i, cell_r.center(cell_r.w, 22.0), 13.5);
+                }
+            });
+        }
+        f.gap(4.0);
+    } else {
+        let step = if f.down { 26.0 } else { 26.0 };
+        for &i in &pins[..visible] {
+            f.add(step, |ui, r| super::quick::tray_icon(ui, i, r.center(step, step)));
+        }
     }
     if visible < pins.len() && !arrow {
-        f.add(36.0, |ui, r| {
-            let q = cell(r, edge, 36.0, 32.0);
+        f.add(32.0, |ui, r| {
+            let q = cell(r, edge, 32.0, 28.0);
             ui.center(&format!("+{}", pins.len() - visible), q, 12.0, 600, ui.c.dim);
             ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Quick(Quick::Main)));
         });
@@ -968,6 +1016,41 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(5.0);
             return;
         }
+        Island::Phone => {
+            let p = st.phone.as_ref();
+            let pct = p.and_then(|x| x.battery);
+            let connected = p.is_some_and(|x| x.connected);
+            let frac = pct.map_or(0.0, |b| b as f32 / 100.0);
+            let col = if !connected {
+                c.dim
+            } else if pct.is_some_and(|b| b <= 20) {
+                c.bad
+            } else if pct.is_some_and(|b| b <= 40) {
+                c.warn
+            } else {
+                c.good
+            };
+            let text = match (connected, pct) {
+                (true, Some(b)) => format!("{b}%"),
+                (true, None) => "ON".into(),
+                (false, _) => "OFF".into(),
+            };
+            if f.down {
+                f.add(24.0, |ui, r| {
+                    ui.p.ring(r.cx(), r.cy(), 10.5, 2.3, frac, col, c.track);
+                    ui.p.icon(g::PHONE, r, 10.0, if connected { c.text } else { c.dim });
+                });
+                f.gap(3.0);
+                f.text(&text, 10.5, 600, if connected { c.text } else { c.dim });
+            } else {
+                f.add(24.0, |ui, r| {
+                    ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, frac, col, c.track);
+                    ui.p.icon(g::PHONE, r, 10.5, if connected { c.text } else { c.dim });
+                });
+                f.gap(7.0);
+                f.sized(&text, "100%", 13.0, 600, if connected { c.text } else { c.dim });
+            }
+        }
         _ => {}
     }
     f.gap(after);
@@ -1095,15 +1178,27 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
 
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, edge) = (f.c, edge(st));
-    let icon = st.cfg.bar.icon_size;
-    let title = titles(st, ctx).0;
+    let (title, titles_total) = titles(st, ctx);
     f.gap(5.0);
     let tasks = st.tasks_on(ctx.monitor);
     // Without the button there has to be another way to Start, and something else on the island.
     let start = st.cfg.bar.start_button;
-    if start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty() {
-        f.add(SLOT, |ui, r| {
-            let a = cell(r, edge, 36.0, 32.0);
+    let has_start = start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty();
+    let n = tasks.len().min(ctx.apps);
+    let has_more = n < tasks.len();
+    let count = n + has_start as usize + has_more as usize + st.cfg.bar.recycle_bin as usize;
+    let slot = match &f.ui {
+        Some(ui) if count > 0 => {
+            let avail = edge.turn((ui.p.area().w, ui.p.area().h)).0;
+            ((avail - 10.0 - titles_total) / count as f32).clamp(SLOT_MIN, SLOT)
+        }
+        _ => SLOT,
+    };
+    let icon = st.cfg.bar.icon_size.min((slot - 6.0).max(16.0));
+    let btn_long = (slot - 4.0).max(18.0);
+    if has_start {
+        f.add(slot, |ui, r| {
+            let a = cell(r, edge, btn_long.min(36.0), 32.0);
             let draw = match start {
                 StartButton::Squares => Drawn::Squares,
                 StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
@@ -1115,10 +1210,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.pic = Some(START.into());
         });
     }
-    let n = tasks.len().min(ctx.apps);
     for (i, t) in tasks[..n].iter().enumerate() {
         let title = if t.windows.is_empty() { 0.0 } else { title };
-        f.add(SLOT + title, |ui, all| {
+        f.add(slot + title, |ui, all| {
             let r = rect(all.x, all.y, all.w - title, all.h);
             let AppButton { name, act, menu, key } = button(st, t);
             let on = t.windows.contains(&st.active);
@@ -1132,7 +1226,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             }
             let alert = st.alert(t);
             let open = if t.windows.is_empty() || key != t.id { String::new() } else { comma().to_string() + &plural(t.windows.len() as u64, "window", "windows") };
-            let s = ui.spot(cell(all, edge, SLOT + title - 4.0, 34.0), &format!("{name}{open}"), 11.0, act);
+            let s = ui.spot(cell(all, edge, slot + title - 4.0, 34.0), &format!("{name}{open}"), 11.0, act);
             s.alt = menu;
             let progress = st.progress(t);
             let far = progress.map(|p| smooth_core::i18n::percent(p.percent));
@@ -1175,17 +1269,17 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             }
         });
     }
-    if n < tasks.len() {
-        f.add(SLOT, |ui, r| {
+    if has_more {
+        f.add(slot, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
-            ui.spot(cell(r, edge, 36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+            ui.spot(cell(r, edge, btn_long.min(36.0), 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
     if st.cfg.bar.recycle_bin {
-        f.add(SLOT, |ui, r| {
-            ui.p.icon(g::DELETE, r, 18.0, c.dim);
-            let s = ui.spot(cell(r, edge, 38.0, 34.0), tr("Recycle Bin"), 11.0, Act::Url(BIN.into()));
+        f.add(slot, |ui, r| {
+            ui.p.icon(g::DELETE, r, icon.min(18.0), c.dim);
+            let s = ui.spot(cell(r, edge, btn_long.min(38.0), 34.0), tr("Recycle Bin"), 11.0, Act::Url(BIN.into()));
             s.alt = Act::Open(What::Menu(Menu::RecycleBin));
             s.tip = st.cfg.bar.labels.then(|| tr("Recycle Bin").into());
         });
@@ -1367,9 +1461,13 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 } else {
                     f.add(shown, |ui, r| song(ui, st, t, r));
                 }
-                f.gap(14.0);
-                f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
-                f.gap(16.0);
+                if st.moves() {
+                    f.gap(14.0);
+                    f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+                    f.gap(16.0);
+                } else {
+                    f.gap(14.0);
+                }
                 return;
             };
             // The keys take the place of the wave, and what else they need from the title. If too little is left of that, all of it.
@@ -1617,9 +1715,13 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
                     ui.p.fill(ui.fixed(rect(r.x, r.y, (r.w * (t.now() / t.duration) as f32).max(2.0), r.h), r), 1.0, music_color(st));
                 });
             }
-            f.gap(6.0);
-            f.add(18.0, |ui, r| ui.out.wave = Some((r.center(26.0, 18.0), music_color(st))));
-            f.gap(9.0);
+            if st.moves() {
+                f.gap(6.0);
+                f.add(18.0, |ui, r| ui.out.wave = Some((r.center(26.0, 18.0), music_color(st))));
+                f.gap(9.0);
+            } else {
+                f.gap(8.0);
+            }
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };

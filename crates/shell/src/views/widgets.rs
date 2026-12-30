@@ -46,6 +46,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
+            Island::Phone => (super::start::PHONE_W + PAD * 2.0, 490.0f32.min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -168,6 +169,13 @@ pub fn draw(ui: &mut Ui, w: &What) {
             a.cut_bottom(10.0);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
+        }
+        Island::Phone => {
+            if let Some(p) = &st.phone {
+                super::start::phone_panel(ui, a, p);
+            } else {
+                ui.empty(a, g::PHONE, tr("Phone Link"), tr("Connect your phone in Windows Phone Link"));
+            }
         }
         Island::Apps => {
             let n = st.tasks_on(ui.ctx.monitor).len().saturating_sub(ui.ctx.apps);
@@ -717,6 +725,9 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let on = w.hwnd == st.active;
         if on {
             ui.chosen(r, 15.0, 0.18);
+        }
+        if st.hovered_win == Some(w.hwnd) {
+            ui.out.ring = Some((r, 15.0));
         }
         ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
         preview(ui, w, r, true, player);

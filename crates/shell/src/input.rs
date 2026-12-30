@@ -531,12 +531,34 @@ impl App {
         }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
-        let windows = match &spot {
-            Some((Act::App(id), _)) => hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
-            _ => None,
+        let (windows, hovered_win) = match &spot {
+            Some((Act::App(id), _)) => (
+                hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
+                None,
+            ),
+            Some((Act::One(id, hwnd), _)) if self.st.cfg.bar.previews != smooth_core::config::Previews::Never => (
+                hit.filter(|h| matches!(h.1, Slot::Bar(_))).map(|_| id.clone()),
+                Some(*hwnd),
+            ),
+            _ => (None, None),
         };
-        // The pictures of its windows are what one points at an app for.
-        let rest = if calling { 1000 } else { [450, 250][windows.is_some() as usize] };
+        let win_changed = self.st.hovered_win != hovered_win;
+        if win_changed {
+            self.st.hovered_win = hovered_win;
+            if matches!(self.panel(), Some(What::Windows(_))) {
+                self.dirty |= topic::APPS;
+            }
+        }
+        // Snappy hover previews and app tooltips for fast navigation (especially on vertical bars).
+        let rest = if calling {
+            1000
+        } else if windows.is_some() {
+            80
+        } else if matches!(hit, Some((_, Slot::Bar(Island::Apps), _))) {
+            110
+        } else {
+            350
+        };
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
@@ -544,7 +566,7 @@ impl App {
                 // From one app to the next without waiting.
                 (Some(_), Some(What::Windows(_))) => {
                     self.cancel(Tick::Unhover);
-                    self.after(Tick::Tip, 60);
+                    self.after(Tick::Tip, 30);
                 }
                 _ if over_it => self.cancel(Tick::Unhover),
                 _ => self.after(Tick::Unhover, 260),
@@ -605,13 +627,17 @@ impl App {
             }
             return;
         }
-        if let (Act::App(id), Slot::Bar(_)) = (&s.act, slot) {
-            if self.st.previewed(id, mon) {
-                if self.soft || self.shown.panel.is_none() {
-                    self.open_soft(What::Windows(id.clone()), mon, r);
-                }
-                return;
+        let preview_id = match (&s.act, slot) {
+            (Act::App(id), Slot::Bar(_)) if self.st.previewed(id, mon) => Some((id.clone(), None)),
+            (Act::One(id, hwnd), Slot::Bar(_)) if self.st.cfg.bar.previews != smooth_core::config::Previews::Never => Some((id.clone(), Some(*hwnd))),
+            _ => None,
+        };
+        if let Some((id, hwnd)) = preview_id {
+            self.st.hovered_win = hwnd;
+            if self.soft || self.shown.panel.is_none() {
+                self.open_soft(What::Windows(id), mon, r);
             }
+            return;
         }
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);
@@ -816,7 +842,18 @@ impl App {
                 match button {
                     Button::Left => {
                         let opens = matches!(spot.act, Act::Toggle(_));
-                        self.act(spot.act.app().filter(|_| shift).cloned().map_or(spot.act, Act::NewWindow), at);
+                        let live_shift = shift || win::down(VK_SHIFT);
+                        let live_ctrl = win::down(VK_CONTROL);
+                        let act = if live_shift {
+                            match spot.act.app().cloned() {
+                                Some(id) if live_ctrl => Act::Admin(id),
+                                Some(id) => Act::NewWindow(id),
+                                None => spot.act,
+                            }
+                        } else {
+                            spot.act
+                        };
+                        self.act(act, at);
                         self.opened = opens.then(|| (self.pointer(), Instant::now()));
                     }
                     Button::Right => {
@@ -827,7 +864,7 @@ impl App {
                         }
                         let act = match (&spot.alt, slot) {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
-                            (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
+                            (Act::TrayMenu(i), _) if win::down(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
                                 let pid = smooth_platform::tray::owner_pid(icon);
                                 let end = (pid != 0 && !wins::is_shell(pid)).then_some(pid);
@@ -1545,10 +1582,16 @@ impl App {
             VK_LEFT | VK_RIGHT if searching && !menu && !ctrl && !shift && self.search_side(k) => return,
             // The letters stand in rows, other menus are read down.
             VK_UP | VK_DOWN if menu && !letters => return self.step(if k == VK_UP { -1 } else { 1 }),
-            VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
+                let n = self.st.results.len();
                 if n > 0 {
-                    self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
+                    self.st.selected = match k {
+                        VK_UP => (self.st.selected + n - 1) % n,
+                        VK_DOWN => (self.st.selected + 1) % n,
+                        VK_PRIOR => self.st.selected.saturating_sub(crate::views::start::ROWS),
+                        _ => (self.st.selected + crate::views::start::ROWS).min(n - 1),
+                    };
+                    self.reveal = true;
                     self.dirty |= topic::SEARCH;
                 }
                 return;
@@ -2264,6 +2307,44 @@ impl App {
     }
 
     // Dragging from other programs.
+
+    /// Detect an external LMB drag (e.g. dragging files from unelevated Explorer over elevated Smooth)
+    /// and raise the hovered app/window after a short dwell.
+    pub fn poll_external_drag(&mut self) {
+        if !matches!(self.grab, Grab::None) || !win::down(VK_LBUTTON) {
+            if self.drag_over.is_some() {
+                self.drag_over = None;
+                self.cancel(Tick::DragRaise);
+            }
+            return;
+        }
+        let (sx, sy) = util::cursor();
+        let Some(n) = self.screens.iter().position(|s| sx >= s.m.x && sx < s.m.x + s.m.w && sy >= s.m.y && sy < s.m.y + s.m.h) else {
+            if self.drag_over.is_some() {
+                self.drag_over = None;
+                self.cancel(Tick::DragRaise);
+            }
+            return;
+        };
+        let (x, y) = self.screens[n].desktop_point(sx, sy);
+        let mon = self.screens[n].m.id;
+        let target = match self.screens[n].hit(&self.st, x, y) {
+            Some((Slot::Bar(Island::Apps), Some(place))) => match self.screens[n].spot(Slot::Bar(Island::Apps), place).map(|(s, _)| s.act.clone()) {
+                Some(Act::Window(w)) | Some(Act::One(_, w)) => Some(w),
+                Some(Act::App(id)) => self.st.windows_on(&id, mon).first().map(|w| w.hwnd),
+                _ => None,
+            },
+            _ => None,
+        };
+        if target != self.drag_over {
+            self.drag_over = target;
+            if target.is_some() {
+                self.later(Tick::DragRaise, 380);
+            } else {
+                self.cancel(Tick::DragRaise);
+            }
+        }
+    }
 
     pub fn dragged(&mut self, h: isize, load: Load, at: Option<(i32, i32)>) {
         let Some(n) = self.index(h) else { return };

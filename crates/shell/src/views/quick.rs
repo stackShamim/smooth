@@ -49,14 +49,17 @@ pub(super) fn toggle_hidden(key: String) -> Act {
 }
 
 pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
+    tray_icon_sized(ui, i, q, 16.0);
+}
+pub(super) fn tray_icon_sized(ui: &mut Ui, i: usize, q: Rect, size: f32) {
     let (tip, key) = (tray_label(ui.st, i), ui.st.tray[i].pin_key.clone());
     if ui.st.tray_drag.as_ref().is_some_and(|d| d.key == key) {
         // It hangs on the pointer, and this is where it would go.
-        ui.p.fill(q.center(26.0, 26.0), 9.0, ui.c.track);
+        ui.p.fill(q.center(size + 6.0, size + 6.0), 8.0, ui.c.track);
     } else {
-        ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
+        ui.picture(&IconRef::File(format!("tray:{i}")), q.center(size, size));
     }
-    let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
+    let s = ui.spot(q, &tip, 9.0, Act::Tray(i));
     s.alt = Act::TrayMenu(i);
     s.tip = Some(tip);
     s.drag = Some(key);

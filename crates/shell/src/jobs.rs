@@ -104,6 +104,7 @@ pub enum Msg {
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
+    Phone(Option<smooth_core::phone::PhoneLink>),
     /// The last files of the app whose menu was opened.
     Documents(u64, Vec<String>),
     Files(String, Vec<os::files::Hit>),
@@ -409,6 +410,27 @@ pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
 }
+pub fn phone(link: &Link) {
+    let link = link.clone();
+    thread("phone", move || {
+        let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+        let pkg_dir = PathBuf::from(&local).join("Packages");
+        let parsed = std::fs::read_dir(&pkg_dir).ok().and_then(|rd| {
+            let path = rd
+                .flatten()
+                .find(|e| e.file_name().to_string_lossy().starts_with("Microsoft.YourPhone_"))
+                .map(|e| e.path().join(r"LocalState\StartMenu\StartMenuCompanion.json"))?;
+            let synced_at = std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs() as i64);
+            let json = std::fs::read_to_string(&path).ok()?;
+            smooth_core::phone::PhoneLink::parse(&json, synced_at)
+        });
+        link.send(Msg::Phone(parsed));
+    });
+}
 pub fn documents(link: &Link, id: String) {
     let (link, turn) = (link.clone(), DOCUMENTS.next());
     thread("documents", move || link.send(Msg::Documents(turn, os::jumps::recent(&id))));
@@ -432,7 +454,7 @@ pub fn files(link: &Link, query: String, everything: bool, everything_sort: u32)
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
-        const MAX: usize = 8;
+        const MAX: usize = 40;
         // Something else may be typed in the meantime.
         let current = || QUERY.load(SeqCst) == turn;
         if let Some(hits) = everything.then(|| os::files::everything(&query, MAX, everything_sort)).flatten() {

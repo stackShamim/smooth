@@ -664,8 +664,31 @@ impl<'a> Painter<'a> {
         }
         let Some(img) = self.upload(b) else { return };
         let k = (a.w / b.w as f32).min(a.h / b.h as f32);
-        let to = r(self.at(a).center(b.w as f32 * k, b.h as f32 * k));
-        unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
+        let at = self.at(a);
+        // Snap small icons (like 16x16 / 20x20 tray sensors) to 1:1 physical pixels so fractional
+        // scales like Small (0.88x) stay razor-sharp instead of blurring through cubic resampling.
+        let (to, mode) = if b.w <= 32 && b.h <= 32 && self.scale > 0.0 {
+            let target_w = b.w as f32 * k * self.scale;
+            let target_h = b.h as f32 * k * self.scale;
+            let (pw, ph) = if (target_w - b.w as f32).abs() <= 3.5 && (target_h - b.h as f32).abs() <= 3.5 {
+                (b.w as f32, b.h as f32)
+            } else {
+                (target_w.round().max(1.0), target_h.round().max(1.0))
+            };
+            let cx = (at.cx() * self.scale).round();
+            let cy = (at.cy() * self.scale).round();
+            let x = (cx - pw / 2.0).round() / self.scale;
+            let y = (cy - ph / 2.0).round() / self.scale;
+            let m = if (pw - b.w as f32).abs() < 0.5 && (ph - b.h as f32).abs() < 0.5 {
+                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
+            } else {
+                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+            };
+            (r(rect(x, y, pw / self.scale, ph / self.scale)), m)
+        } else {
+            (r(at.center(b.w as f32 * k, b.h as f32 * k)), D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC)
+        };
+        unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, mode, None, None) }
     }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {

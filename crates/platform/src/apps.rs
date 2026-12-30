@@ -64,6 +64,9 @@ fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
         .map(|(mut a, args)| {
             let t = a.target.to_lowercase();
             if args && (t.starts_with(&windows) || plain.contains(&t)) {
+                if a.place.is_empty() && a.target.contains(":\\") {
+                    a.place = a.target.clone();
+                }
                 a.target.clear();
             }
             a.shared = args && !a.target.is_empty() && names[&t].len() > 1;
@@ -562,6 +565,9 @@ fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
 pub fn launch(id: &str, admin: bool) -> bool {
     if id.starts_with("steam:") {
         return crate::util::open(id);
+    }
+    if id.eq_ignore_ascii_case(EXPLORER) {
+        return crate::util::run(&crate::util::explorer(), "shell:MyComputerFolder", admin);
     }
     let direct = id.contains(":\\");
     if admin && !direct {

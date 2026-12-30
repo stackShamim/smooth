@@ -86,7 +86,13 @@ fn app_place(id: &str, a: Option<&App>) -> Option<(char, &'static str, Act)> {
         // A pinned program goes by its path.
         None if id.contains(":\\") => Act::Reveal(id.into()),
         Some(a) if a.target.contains(":\\") => Act::Reveal(a.target.clone()),
-        Some(a) if !a.place.is_empty() => Act::Url(a.place.clone()),
+        Some(a) if !a.place.is_empty() => {
+            if std::path::Path::new(&a.place).is_file() {
+                Act::Reveal(a.place.clone())
+            } else {
+                Act::Url(a.place.clone())
+            }
+        }
         _ => return None,
     };
     Some((g::FOLDER, tr("Open file location"), act))

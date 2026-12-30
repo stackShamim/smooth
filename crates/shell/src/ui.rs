@@ -71,6 +71,10 @@ pub mod g {
     pub const MOUSE: char = '\u{E962}';
     pub const GAMEPAD: char = '\u{E7FC}';
     pub const PHONE: char = '\u{E8EA}';
+    pub const MIRROR: char = '\u{E7F4}';
+    pub const MESSAGE: char = '\u{E8BD}';
+    pub const CALL: char = '\u{E717}';
+    pub const SEND: char = '\u{E724}';
     pub const PERSON: char = '\u{E77B}';
     pub const BRUSH: char = '\u{E771}';
     pub const APPS: char = '\u{E71D}';

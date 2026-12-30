@@ -374,6 +374,20 @@ impl Overlay {
         let r = bar.page.out.sprites.iter().find(|s| s.key == id)?.r.offset(bar.rect.x, bar.rect.y);
         pixels(r, self.scale, (self.m.x, self.m.y))
     }
+    /// Where overflowed apps minimise to: the `...` overflow button on the Apps island, or the island itself.
+    pub fn apps_fallback(&self) -> Option<[i16; 4]> {
+        let bar = self.surface(Slot::Bar(Island::Apps)).filter(|_| self.side.shows(Island::Apps))?;
+        let r = bar
+            .page
+            .out
+            .spots
+            .iter()
+            .find(|s| matches!(s.act, Act::Toggle(What::Widget(Island::Apps))))
+            .map(|s| s.r)
+            .unwrap_or_else(|| rect(0.0, 0.0, bar.rect.w, bar.rect.h))
+            .offset(bar.rect.x, bar.rect.y);
+        pixels(r, self.scale, (self.m.x, self.m.y))
+    }
     /// How strong the shadows are, and how round.
     fn shadow(st: &State) -> (f32, f32) {
         (if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 } * if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners / 100.0)

@@ -53,14 +53,18 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     if (st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) || tells_beside(st, ctx.monitor) {
         items.retain(|i| i.kind != Island::Pill);
     }
-    // The apps take what the others leave.
-    let always = if bar.recycle_bin { 2.0 } else { 1.0 } * bar::SLOT;
+    // The apps take what the others leave, shrinking slot size down to SLOT_MIN before overflowing.
+    let start_shown = bar.start_button != smooth_core::config::StartButton::Hidden || !st.cfg.general.win_key || st.tasks_on(ctx.monitor).is_empty();
+    let fixed_slots = start_shown as usize + bar.recycle_bin as usize;
     let owner = grown.map(|(i, _)| i);
     let (n, titles) = (st.tasks_on(ctx.monitor).len(), bar::titles(st, *ctx).1);
+    let mut slot = bar::SLOT;
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        let (least, room) = (10.0 + always, width - margin * 2.0 - others - titles);
-        ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        let room = width - margin * 2.0 - others - titles;
+        slot = bar::app_slot(n, fixed_slots, room);
+        let least = 10.0 + fixed_slots as f32 * slot;
+        ctx.apps = fit_apps(n, slot, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
@@ -72,7 +76,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         items.retain(|i| i.kind != out);
     }
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
-        i.w = long(*ctx, Island::Apps);
+        i.w = bar::apps_length(st, *ctx, slot, titles);
     }
     let [left, middle, right] = Bar::ZONES.map(|z| items.iter().filter(|i| bar.zone(i.kind) == Some(z)).copied().collect::<Vec<_>>());
     let mut placed = rows([&left, &middle, &right], width, GAP, margin);
@@ -370,23 +374,23 @@ mod tests {
         st.tray.push(st.tray[0].clone());
         assert!(bar::size(&st, &sh, ctx, Island::Tray).0 > one);
         st.tray.pop();
-        for i in 2..=30 {
+        for i in 2..=60 {
             let mut other = st.tray[0].clone();
             other.pin_key = format!("app:chat:{i}");
             st.cfg.bar.toggle_tray_pin(&other.pin_key);
             st.tray.push(other);
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
-        assert!(width > 42.0 && width <= ctx.w * 0.2);
+        assert!(width > 42.0 && width <= ctx.w * 0.65);
         // The arrow has the rest: what has no room and what is not pinned, but nothing that is hidden.
         st.cfg.bar.tray_arrow = true;
         st.cfg.bar.toggle_tray_pin("app:chat:2");
         let others = bar::other_tray(&st, ctx);
-        assert!(!others.contains(&0) && others.contains(&1) && others.contains(&29));
+        assert!(!others.contains(&0) && others.contains(&1) && others.contains(&59));
         st.cfg.bar.tray_pins.clear();
-        assert_eq!(bar::other_tray(&st, ctx).len(), 30);
+        assert_eq!(bar::other_tray(&st, ctx).len(), 60);
         assert!(bar::size(&st, &sh, ctx, Island::Tray).0 > 0.0);
-        for i in 1..=30 {
+        for i in 1..=60 {
             st.cfg.bar.toggle_tray_hidden(&format!("app:chat:{i}"));
         }
         assert_eq!(islands(&st, &sh, &mut ctx, None), original);

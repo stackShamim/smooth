@@ -27,6 +27,12 @@ const FILE: f32 = 48.0;
 const LETTER: f32 = 30.0;
 const APP: f32 = 42.0;
 const AZ: &str = "A–Z";
+pub(super) const PHONE_W: f32 = 286.0;
+const PHONE_GAP: f32 = 16.0;
+
+fn show_phone(st: &State) -> bool {
+    st.cfg.search.phone_link && st.phone.is_some() && !searching(st)
+}
 
 /// How many apps are next to each other, how many rows of pins there are before one has to scroll, and how many of all apps.
 fn shape(st: &State) -> (usize, usize, f32) {
@@ -121,7 +127,8 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 /// While nothing is looked for.
 fn rest(st: &State, ctx: Ctx) -> (f32, f32) {
-    let w = 2.0 * PAD + shape(st).0 as f32 * COLUMN;
+    let base_w = 2.0 * PAD + shape(st).0 as f32 * COLUMN;
+    let w = if show_phone(st) { base_w + PHONE_GAP + PHONE_W } else { base_w };
     // In the middle of the screen it leaves the bar alone.
     let room = ctx.h - if st.cfg.search.start_at == StartAt::Middle { (2.0 * crate::layout::strip(st)).max(120.0) } else { 24.0 };
     (w.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + shown_height(st) + 10.0 + 40.0 + PAD).min(room))
@@ -135,6 +142,14 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
+    if show_phone(st) {
+        let side = a.cut_right(PHONE_W);
+        let sep = a.cut_right(PHONE_GAP);
+        ui.p.fill(rect(sep.cx(), a.y + 4.0, 1.0, a.h - 8.0), 0.0, c.line);
+        if let Some(p) = &st.phone {
+            phone_panel(ui, side, p);
+        }
+    }
     ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {
@@ -350,6 +365,9 @@ fn grid(ui: &mut Ui, a: &mut Rect, folder: Option<u32>) {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if searching(st) {
+        return results_body(ui);
+    }
     let mut a = ui.p.area();
     if st.cfg.search.pinned {
         ui.text(tr("Pinned"), a.cut_top(HEADER).inset(6.0, 0.0), 13.0, 600, c.dim);
@@ -425,6 +443,11 @@ fn list(ui: &mut Ui, mut a: Rect) {
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut foot = a.cut_bottom(20.0);
+    if !st.results.is_empty() {
+        let count = format!("{} / {}", st.selected + 1, st.results.len());
+        let w = ui.p.measure(&count, 11.5, 400) + 4.0;
+        ui.right(&count, foot.cut_right(w), 11.5, 400, c.faint);
+    }
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
         let w = ui.p.measure(key, 11.0, 600) + 12.0;
         let k = foot.cut_left(w);
@@ -441,32 +464,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
         return;
     }
-    for (i, h) in st.results.iter().take(ROWS).enumerate() {
-        let r = a.cut_top(ROW);
-        let q = r.inset(0.0, 1.5);
-        if i == st.selected {
-            ui.out.ring = Some((q, 13.0));
-        }
-        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
-        s.role = Role::Radio(i == st.selected);
-        s.alt = match (&h.act, &h.icon) {
-            (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
-            (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
-            _ => Act::None,
-        };
-        let mut r = q.inset(10.0, 0.0);
-        ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
-        r.cut_left(12.0);
-        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
-        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
-        r.cut_right(8.0);
-        if h.sub.is_empty() {
-            ui.text(&h.title, r, 13.5, 600, c.text);
-        } else {
-            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
-            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
-        }
-    }
+    ui.out.body = Some((a, st.results.len() as f32 * ROW));
     let Some(h) = st.results.get(st.selected) else { return };
     ui.card(side);
     side = side.inset(14.0, 16.0);
@@ -493,6 +491,197 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
         ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+    }
+}
+
+fn results_body(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area();
+    for (i, h) in st.results.iter().enumerate() {
+        let r = a.cut_top(ROW);
+        let q = r.inset(2.0, 1.5);
+        if i == st.selected {
+            ui.out.ring = Some((q, 13.0));
+        }
+        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
+        s.role = Role::Radio(i == st.selected);
+        s.alt = match (&h.act, &h.icon) {
+            (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
+            (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
+            _ => Act::None,
+        };
+        if !ui.p.sees(q) {
+            continue;
+        }
+        let mut r = q.inset(10.0, 0.0);
+        ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
+        r.cut_left(12.0);
+        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
+        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
+        r.cut_right(8.0);
+        if h.sub.is_empty() {
+            ui.text(&h.title, r, 13.5, 600, c.text);
+        } else {
+            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
+            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
+        }
+    }
+}
+
+fn feature_glyph(title: &str) -> char {
+    let lower = title.to_lowercase();
+    if lower.contains("messag") || lower.contains("mensaj") {
+        g::MESSAGE
+    } else if lower.contains("call") || lower.contains("llamad") {
+        g::CALL
+    } else if lower.contains("photo") || lower.contains("foto") {
+        g::PICTURE
+    } else if lower.contains("file") || lower.contains("send") || lower.contains("archiv") {
+        g::SEND
+    } else {
+        g::LINK
+    }
+}
+
+fn sync_age(synced_at: i64) -> String {
+    if synced_at <= 0 {
+        return "LIVE".into();
+    }
+    let secs = (smooth_platform::util::now() - synced_at).max(0);
+    if secs < 60 {
+        format!("{secs}s")
+    } else if secs < 3600 {
+        format!("{}m", secs / 60)
+    } else {
+        format!("{}h", secs / 3600)
+    }
+}
+
+pub(super) fn phone_panel(ui: &mut Ui, mut a: Rect, p: &smooth_core::phone::PhoneLink) {
+    let c = ui.c;
+    let foot = a.cut_bottom(36.0);
+    a.cut_bottom(10.0);
+    ui.button(foot, Some(g::PHONE), "Open Phone Link", Kind::Normal, Act::Url(p.open_url.clone()));
+
+    let card = a.cut_top(122.0);
+    ui.card(card);
+    let mut inner = card.inset(12.0, 10.0);
+
+    let mut hdr = inner.cut_top(18.0);
+    let dot_col = if p.connected { c.good } else { c.bad };
+    ui.p.circle(hdr.x + 4.0, hdr.cy(), 3.5, dot_col);
+    hdr.cut_left(12.0);
+    let os_tag = if p.os.is_empty() { "DEVICE" } else { &p.os };
+    let status = if p.connected { format!("LINK · {os_tag}") } else { format!("OFFLINE · {os_tag}") };
+    ui.text(&status, hdr, 10.5, 600, if p.connected { c.good } else { c.bad });
+    let sync = format!("SYNC {}", sync_age(p.synced_at));
+    let sw = ui.p.measure(&sync, 10.5, 600) + 2.0;
+    ui.right(&sync, hdr.cut_right(sw), 10.5, 600, c.faint);
+
+    inner.cut_top(6.0);
+    let mut mid = inner.cut_top(44.0);
+    let ring_box = mid.cut_left(44.0);
+    let bat_pct = p.battery.unwrap_or(0);
+    let bat_frac = (bat_pct as f32 / 100.0).clamp(0.0, 1.0);
+    let bat_col = if p.battery.is_none() {
+        c.dim
+    } else if bat_pct <= 20 {
+        c.bad
+    } else if bat_pct <= 40 {
+        c.warn
+    } else {
+        c.good
+    };
+    ui.p.ring(ring_box.cx(), ring_box.cy(), 17.0, 3.0, bat_frac, bat_col, c.track);
+    ui.p.icon(g::PHONE, ring_box, 14.0, c.text);
+    mid.cut_left(10.0);
+    let dev_name = if p.name.is_empty() { "Phone Link" } else { &p.name };
+    ui.text(dev_name, mid.cut_top(22.0), 15.0, 600, c.text);
+    let meta = match (p.short_id().is_empty(), p.battery) {
+        (false, Some(b)) => format!("ID {}… · {}% BAT", p.short_id(), b),
+        (false, None) => format!("ID {}…", p.short_id()),
+        (true, Some(b)) => format!("{}% BAT", b),
+        (true, None) => "Phone Link".into(),
+    };
+    ui.text(&meta, mid, 11.5, 400, c.dim);
+
+    inner.cut_top(8.0);
+    let chips = inner.cut_top(24.0).columns(3, 6.0);
+    let bt_text = match p.bluetooth {
+        Some(true) => "BT ON",
+        Some(false) => "BT OFF",
+        None => "BT --",
+    };
+    let bt_col = if p.bluetooth == Some(true) { c.accent } else { c.dim };
+    let bat_chip = p.battery.map_or_else(|| "BAT --".into(), |b| format!("BAT {b}%"));
+    let link_chip = if p.connected { "LINK UP" } else { "LINK DN" };
+    for (r, text, col) in [(chips[0], bat_chip.as_str(), bat_col), (chips[1], bt_text, bt_col), (chips[2], link_chip, dot_col)] {
+        ui.p.fill(r, 8.0, c.track);
+        ui.center(text, r, 10.5, 600, col);
+    }
+
+    a.cut_top(10.0);
+    if !p.screen_url.is_empty() {
+        ui.button(a.cut_top(34.0), Some(g::MIRROR), "Mirror screen", Kind::Primary, Act::Url(p.screen_url.clone()));
+        a.cut_top(8.0);
+    }
+
+    if !p.features.is_empty() {
+        for pair in p.features.chunks(2).take(2) {
+            let row = a.cut_top(34.0);
+            let cols = row.columns(2, 6.0);
+            for (feat, r) in pair.iter().zip(cols) {
+                ui.p.fill(r, 10.0, c.card);
+                ui.spot(r, &feat.title, 10.0, Act::Url(feat.url.clone()));
+                let mut q = r.inset(10.0, 0.0);
+                ui.p.icon(feature_glyph(&feat.title), q.cut_left(16.0), 13.0, c.accent);
+                q.cut_left(7.0);
+                ui.text(&feat.title, q, 12.0, 400, c.text);
+            }
+            a.cut_top(6.0);
+        }
+        a.cut_top(4.0);
+    }
+
+    if a.h >= 72.0 {
+        let mut head = a.cut_top(20.0);
+        ui.text("RECENT TELEMETRY", head.inset(2.0, 0.0), 10.5, 600, c.dim);
+        let count = format!("{}", p.recent.len());
+        let cw = ui.p.measure(&count, 10.5, 600) + 10.0;
+        let badge = head.cut_right(cw).center(cw, 16.0);
+        ui.p.fill(badge, 6.0, c.track);
+        ui.center(&count, badge, 10.0, 600, c.dim);
+        a.cut_top(4.0);
+        if p.recent.is_empty() {
+            ui.text("No recent phone events", a.cut_top(24.0).inset(2.0, 0.0), 11.5, 400, c.faint);
+        } else {
+            for item in &p.recent {
+                let row_h = if item.package.is_empty() { 46.0 } else { 60.0 };
+                if a.h < row_h {
+                    break;
+                }
+                let r = a.cut_top(row_h);
+                ui.p.fill(r, 11.0, c.card);
+                ui.spot(r, &item.app, 11.0, Act::Url(item.url.clone()));
+                let mut q = r.inset(10.0, 6.0);
+                let mut top_row = q.cut_top(17.0);
+                let time_label = if !item.ago.is_empty() { item.ago.as_str() } else { item.sub.as_str() };
+                if !time_label.is_empty() {
+                    let tw = ui.p.measure(time_label, 10.5, 400).min(86.0) + 2.0;
+                    ui.right(time_label, top_row.cut_right(tw), 10.5, 400, c.faint);
+                    top_row.cut_right(6.0);
+                }
+                ui.text(&item.app, top_row, 12.5, 600, c.text);
+                let body = if !item.preview.is_empty() { &item.preview } else { &item.sub };
+                if !body.is_empty() {
+                    ui.text(body, q.cut_top(16.0), 11.5, 400, c.dim);
+                }
+                if !item.package.is_empty() {
+                    ui.text(&item.package, q.cut_top(15.0), 10.5, 400, c.accent.alpha(0.85));
+                }
+                a.cut_top(6.0);
+            }
+        }
     }
 }
 

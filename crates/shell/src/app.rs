@@ -138,6 +138,10 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// Bring a window to the front while dragging files over its bar button (works across UIPI).
+    DragRaise,
+    /// Lightweight check for external LMB drags over bar app icons.
+    DragPoll,
     /// The Start menu of Windows is there although the key is ours.
     Start,
     /// Has a program done something about the click on its message?
@@ -393,6 +397,8 @@ pub struct App {
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
     pub taking: Option<crate::clips::Taking>,
+    /// Window under the pointer during an external LMB drag, waiting to be raised.
+    pub drag_over: Option<isize>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     /// One of our own events that was just written down, to scroll to.
@@ -559,6 +565,7 @@ impl App {
             banner: Default::default(),
             sketch: None,
             taking: None,
+            drag_over: None,
             reveal: false,
             written: None,
             apps_at: None,
@@ -599,7 +606,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::DragPoll] {
             a.at(t, now);
         }
         a.look_at_keyboard();
@@ -903,6 +910,9 @@ impl App {
                 let was_day = was.div_euclid(86_400);
                 self.remind(was);
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                if self.st.cfg.search.phone_link || self.st.cfg.bar.zone(Island::Phone).is_some() {
+                    jobs::phone(&self.link);
+                }
                 if self.st.now.div_euclid(86_400) != was_day {
                     self.dirty |= topic::GITHUB;
                     if !self.st.cfg.feeds.github.is_empty() {
@@ -1164,6 +1174,17 @@ impl App {
                 }
             }
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::DragRaise => {
+                if let Some(h) = self.drag_over.take() {
+                    if win::down(windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON) {
+                        wins::activate(h);
+                    }
+                }
+            }
+            Tick::DragPoll => {
+                self.poll_external_drag();
+                self.after(Tick::DragPoll, 150);
+            }
             Tick::Start => self.replace_start(),
             Tick::Answer => {
                 if let Some((id, _)) = self.unanswered.take().filter(|u| u.1 == wins::foreground()) {
@@ -1477,7 +1498,10 @@ impl App {
         let ours = self.st.cfg.general.replace_taskbar && !self.run.trial && self.visible && !self.game;
         let at = |w: &wins::Win| {
             let monitor = if self.st.cfg.bar.all_screens { w.monitor } else { self.st.main };
-            let icon = self.screens.iter().find(|s| s.m.id == monitor)?.icon(self.st.owner.get(&w.hwnd)?)?;
+            let screen = self.screens.iter().find(|s| s.m.id == monitor)?;
+            let owner = self.st.owner.get(&w.hwnd)?;
+            let key = self.st.icon_of(owner, w.hwnd);
+            let icon = screen.icon(&key).or_else(|| screen.icon(owner)).or_else(|| screen.apps_fallback())?;
             Some((w.hwnd, icon))
         };
         win::aim(self.st.wins.iter().filter(|_| ours).filter_map(at).collect());
@@ -1833,6 +1857,12 @@ impl App {
             Msg::Recent(v) => {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
+            }
+            Msg::Phone(p) => {
+                if st.phone != p {
+                    st.phone = p;
+                    self.dirty |= topic::SEARCH | topic::VIEW;
+                }
             }
             Msg::Documents(turn, files) => {
                 if jobs::DOCUMENTS.counts(turn) && self.shown.menu.is_some() && !files.is_empty() {
@@ -2803,6 +2833,9 @@ impl App {
                 self.st.user_picture = util::account_picture();
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
+                if self.st.cfg.search.phone_link {
+                    jobs::phone(&self.link);
+                }
                 if self.st.cfg.search.recent {
                     jobs::recent(&self.link);
                 }
@@ -2842,6 +2875,7 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Weather => self.st.forecast = 0,
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
+            What::Widget(Island::Phone) => jobs::phone(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;

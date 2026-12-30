@@ -2018,7 +2018,7 @@ impl App {
             Msg::ChosenVault(path) => self.set(move |c| c.notes.vault = path.clone()),
             Msg::Kept(Ok(())) => self.say(tr("The settings are saved"), ""),
             Msg::Kept(Err(e)) => self.say(tr("That did not work"), &e),
-            Msg::Loaded(None) => self.say(tr("That did not work"), tr("This file does not hold settings of Smooth")),
+            Msg::Loaded(None) => self.say(tr("That did not work"), tr("This file does not hold settings of Stacked")),
             Msg::Loaded(Some(new)) => {
                 // Which programs start is not for a file to say that may come from somebody else.
                 self.set(|c| {

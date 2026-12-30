@@ -25,7 +25,7 @@ fn main() {
         }
         Err(e) => {
             let why = match e.kind() {
-                ErrorKind::NotFound => format!("{APP} is not running, or is older than smoothctl"),
+                ErrorKind::NotFound => format!("{APP} is not running, or is older than stackedctl"),
                 ErrorKind::PermissionDenied => format!("{APP} runs as administrator or as another user, so it cannot be asked from here"),
                 _ => format!("{APP} did not answer: {e}"),
             };

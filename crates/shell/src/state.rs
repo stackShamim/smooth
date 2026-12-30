@@ -215,6 +215,8 @@ pub enum Field {
     HomeNote,
     NotesFolder,
     NotesFile,
+    Alarm,
+    Later,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -256,6 +258,26 @@ pub enum Session {
     SignOut,
     Restart,
     ShutDown,
+}
+
+#[derive(Clone, Debug)]
+pub struct Ring {
+    pub label: String,
+    pub at: i64,
+    pub until: Instant,
+}
+
+#[derive(Clone, Debug)]
+pub struct Later {
+    pub act: Session,
+    pub total: i64,
+    pub ends: Instant,
+    pub warned: bool,
+}
+impl Later {
+    pub fn left(&self) -> Duration {
+        self.ends.saturating_duration_since(Instant::now())
+    }
 }
 
 /// A change to the settings.
@@ -460,6 +482,14 @@ pub enum Act {
     NoteOpenObsidian,
     NoteCopyMarkdown,
     NoteRefresh,
+    AlarmOpen(usize),
+    AlarmToggle(usize),
+    AlarmDelete(usize),
+    AlarmDay(usize, u8),
+    Later(i64),
+    LaterKind(Session),
+    LaterMore,
+    LaterStop,
     NoteRecoverCreate,
     NotesScanObsidian,
     NotesChooseVault,
@@ -886,6 +916,12 @@ pub struct State {
     pub active_note: Option<String>,
     pub notes_list: bool,
     pub notes_pinned: bool,
+    pub alarms: smooth_core::alarm::Alarms,
+    pub alarm_open: Option<usize>,
+    pub ring: Option<Ring>,
+    pub snoozed: Option<Ring>,
+    pub later: Option<Later>,
+    pub later_act: Session,
     pub notes_health: NotesHealth,
     pub notes_existed: bool,
     pub notes_mtime: Option<std::time::SystemTime>,
@@ -1084,6 +1120,12 @@ impl State {
             active_note: None,
             notes_list: false,
             notes_pinned: false,
+            alarms: Default::default(),
+            alarm_open: None,
+            ring: None,
+            snoozed: None,
+            later: None,
+            later_act: Session::ShutDown,
             notes_health: NotesHealth::Unconfigured,
             notes_existed: false,
             notes_mtime: None,

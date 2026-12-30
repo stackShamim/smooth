@@ -66,6 +66,10 @@ pub enum Tick {
     Pill,
     /// Top notification island phase transition.
     NotifIsland,
+    /// Scheduled shutdown/restart/sleep timer tick.
+    Later,
+    /// Alarm ring/snooze expiration tick.
+    Ring,
     /// The pause was more than the gap between two songs.
     Song,
     Windows,
@@ -174,6 +178,7 @@ const LOOK: u64 = 6 * 60 * 60_000;
 const CONFIG: &str = "config.toml";
 const TODOS: &str = "todos.json";
 const OWN: &str = "events.json";
+const ALARMS: &str = "alarms.json";
 const STASH: &str = "stash.json";
 const SCREEN: &str = "screen.json";
 const HABITS: &str = "habits.json";
@@ -196,6 +201,7 @@ pub struct Unsaved {
     pub config: bool,
     pub todos: bool,
     pub own: bool,
+    pub alarms: bool,
     pub stash: bool,
     pub screen: bool,
     pub habits: bool,
@@ -459,6 +465,7 @@ impl App {
         st.user = util::user_name();
         st.todos = store::load(&file(TODOS));
         st.own = store::load(&file(OWN));
+        st.alarms = store::load(&file(ALARMS));
         st.stash = store::load_with(&file(STASH), vault::unseal);
         st.stash.most = Some(st.cfg.feeds.remember);
         st.screen = store::load(&file(SCREEN));
@@ -936,6 +943,7 @@ impl App {
             }
             Tick::Clock => {
                 self.st.now = util::local_now();
+                self.ring_what_is_due();
                 self.dirty |= topic::SECOND;
                 // Right when the second changes, or the clock would now and then skip one.
                 let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis());
@@ -977,6 +985,8 @@ impl App {
                 let t = self.next_track.take();
                 self.track(t);
             }
+            Tick::Later => self.plan_tick(),
+            Tick::Ring => self.ring_tick(),
             Tick::NotifIsland => {
                 let now = Instant::now();
                 let speed = self.st.cfg.look.speed;
@@ -3904,6 +3914,9 @@ impl App {
         if u.own {
             ok &= to.save(file(OWN), &st.own).is_ok();
         }
+        if u.alarms {
+            ok &= to.save(file(ALARMS), &st.alarms).is_ok();
+        }
         if u.stash {
             ok &= serde_json::to_vec(&st.stash).is_ok_and(|b| to.write(file(STASH), b, vault::seal).is_ok());
         }
@@ -3929,6 +3942,7 @@ impl App {
             Some(CONFIG) => u.config = true,
             Some(TODOS) => u.todos = true,
             Some(OWN) => u.own = true,
+            Some(ALARMS) => u.alarms = true,
             Some(STASH) => u.stash = true,
             Some(SCREEN) => u.screen = true,
             Some(HABITS) => u.habits = true,

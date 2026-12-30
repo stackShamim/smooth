@@ -169,7 +169,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             // A number alone says neither which limit it is nor whether that much is used or left.
             Island::Ai => Some(s.detail.clone()).filter(|d| !d.is_empty()),
-            Island::ShowDesktop | Island::Notes => Some(s.label.clone()),
+            Island::ShowDesktop | Island::Notes | Island::Alarms | Island::Shutdown => Some(s.label.clone()),
             // What was left out, and which number it is.
             i if i.meter() && (upright || st.cfg.bar.meters != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
             Island::ScreenTime | Island::Github if upright => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
@@ -283,6 +283,8 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::Phone => w("Phone Link"),
         Island::Notes => w("Notes"),
+        Island::Alarms => w("Alarms"),
+        Island::Shutdown => w("Shut down timer"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
@@ -680,6 +682,28 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::Alarms => {
+            let next = super::alarms::when(st);
+            let w = next.as_deref().map_or(H, |s| 36.0 + f.sh.measure(s, 12.0, 600, None).0);
+            return f.add(w, |ui, mut r| {
+                let icon = if next.is_some() { r.cut_left(30.0) } else { r };
+                ui.p.icon(g::BELL, icon, 17.0, if st.ring.is_some() { c.warn } else { c.text });
+                if let Some(s) = &next {
+                    ui.text(s, r, 12.0, 600, if st.snoozed.is_some() { c.warn } else { c.text });
+                }
+            });
+        }
+        Island::Shutdown => {
+            let left = st.later.as_ref().map(|l| smooth_core::date::countdown(l.left().as_secs() as i64));
+            let w = left.as_deref().map_or(H, |s| 36.0 + f.sh.measure(s, 12.0, 600, None).0);
+            return f.add(w, |ui, mut r| {
+                let icon = if left.is_some() { r.cut_left(30.0) } else { r };
+                ui.p.icon(super::alarms::glyph(st.later_act), icon, 17.0, if st.later.as_ref().is_some_and(|l| l.warned) { c.warn } else { c.text });
+                if let Some(s) = &left {
+                    ui.text(s, r, 12.0, 600, if st.later.as_ref().is_some_and(|l| l.warned) { c.warn } else { c.text });
+                }
+            });
+        }
         Island::Notes => {
             let pinned = st.notes_pinned;
             let issue = matches!(st.notes_health, NotesHealth::Missing { .. } | NotesHealth::Error { .. });

@@ -1,4 +1,5 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
+pub mod alarms;
 pub mod bar;
 pub mod clips;
 pub mod home;
@@ -113,6 +114,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Phone) => CLOCK | VIEW,
         What::Island(I::Notes) => LISTS | VIEW,
         What::Widget(I::Notes) => LISTS | EDIT | VIEW | ICONS,
+        What::Island(I::Alarms | I::Shutdown) | What::Widget(I::Alarms | I::Shutdown) => TIMER | LISTS | CLOCK | EDIT | VIEW,
         What::Widget(_) => VIEW,
         What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Player => MEDIA | SOUND | ICONS | VIEW,
@@ -223,6 +225,8 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
         What::Widget(smooth_core::config::Island::Notes) => notes::size(st, ctx),
+        What::Widget(smooth_core::config::Island::Alarms) => alarms::size(st, ctx.h - 90.0),
+        What::Widget(smooth_core::config::Island::Shutdown) => alarms::plan_size(),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Menu(m) => menu::size(st, sh, ctx, m),
@@ -272,6 +276,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
         What::Widget(smooth_core::config::Island::Notes) => notes::draw(ui),
+        What::Widget(smooth_core::config::Island::Alarms) => alarms::draw(ui, ui.p.area().inset(18.0, 18.0)),
+        What::Widget(smooth_core::config::Island::Shutdown) => alarms::plan(ui, ui.p.area().inset(18.0, 18.0)),
         What::Widget(_) | What::Weather | What::Windows(_) | What::Carried(_) => widgets::draw(ui, w),
         What::Menu(m) => menu::draw(ui, m),
         What::Note => note::draw(ui),
@@ -302,6 +308,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),
         What::Widget(smooth_core::config::Island::Notes) => notes::body(ui),
+        What::Widget(smooth_core::config::Island::Alarms) => alarms::rows(ui, ui.p.area()),
         What::Menu(m) => menu::body(ui, m),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}

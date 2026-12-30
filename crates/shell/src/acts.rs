@@ -817,6 +817,29 @@ impl App {
             Act::NoteOpenObsidian => self.notes_open_obsidian(),
             Act::NoteCopyMarkdown => self.notes_copy_markdown(),
             Act::NoteRefresh => self.notes_load(true),
+            Act::AlarmOpen(i) => {
+                self.st.alarm_open = (self.st.alarm_open != Some(i)).then_some(i);
+                self.dirty |= topic::VIEW;
+            }
+            Act::AlarmToggle(i) => self.change_alarm(i, |a| a.on ^= true),
+            Act::AlarmDelete(i) => {
+                if i < self.st.alarms.list.len() {
+                    self.st.alarms.list.remove(i);
+                    self.st.alarm_open = None;
+                    self.alarms_changed();
+                }
+            }
+            Act::AlarmDay(i, d) => self.change_alarm(i, |a| a.days ^= 1 << d),
+            Act::Later(secs) => self.plan(secs),
+            Act::LaterKind(s) => {
+                self.st.later_act = s;
+                if let Some(l) = &mut self.st.later {
+                    l.act = s;
+                }
+                self.dirty |= topic::VIEW | topic::TIMER;
+            }
+            Act::LaterMore => self.plan_more(),
+            Act::LaterStop => self.plan_stop(),
             Act::NoteRecoverCreate => self.notes_recover_create(),
             Act::NotesScanObsidian => self.notes_scan(),
             Act::NotesChooseVault => jobs::choose_vault(&self.link),
@@ -1226,6 +1249,19 @@ impl App {
                 }
             }
             Field::Name | Field::Words | Field::Engine | Field::Github | Field::NotesFolder | Field::NotesFile => self.set_field(None),
+            Field::Alarm => {
+                if self.add_alarm(&text) {
+                    self.st.drafts.remove(&Field::Alarm);
+                    self.set_field(None);
+                }
+            }
+            Field::Later => {
+                if let Some(secs) = smooth_core::alarm::parse_until(&text, self.st.now) {
+                    self.plan(secs);
+                    self.st.drafts.remove(&Field::Later);
+                    self.set_field(None);
+                }
+            }
             Field::HomeNote => {
                 if !text.is_empty() {
                     self.notes_quick_add(text);

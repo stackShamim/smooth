@@ -174,11 +174,11 @@ smooth.exe --install    copies it to your programs, with a shortcut
 
 The last one is also a button under *Settings → General* while Smooth is not installed.
 
-Or install with [Scoop](https://scoop.sh):
+Or install **Stacked** with [Scoop](https://scoop.sh):
 
 ```powershell
-scoop bucket add smooth https://github.com/stackShamim/smooth
-scoop install smooth/smooth
+scoop bucket add stacked https://github.com/stackShamim/smooth
+scoop install stacked/stacked
 ```
 
 The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the

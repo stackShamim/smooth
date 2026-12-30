@@ -1,12 +1,12 @@
 //! Pure state machine, timing presets, and stacked layout geometry for floating notifications.
-use crate::config::{Edge, IslandSize, MotionSpeed};
+use crate::config::{Edge, MotionSpeed};
 use crate::{rect, Rect};
 use std::time::Duration;
 
-/// Maximum number of notifications stacked simultaneously at the top of the screen.
+/// Maximum number of notifications stacked simultaneously at the top of the screen or in a corner.
 pub const MAX_STACK: usize = 3;
 
-/// Animation stages of a top notification island.
+/// Animation stages of a floating notification island.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     /// Circular app-icon orb drops down from above the top edge with a liquid stretch.
@@ -19,7 +19,7 @@ pub enum Phase {
     Exit,
 }
 
-/// Timing and spring parameters for a chosen animation speed.
+/// Timing and spring parameters derived from global `MotionSpeed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpeedProfile {
     pub drop_in: Duration,
@@ -30,8 +30,6 @@ pub struct SpeedProfile {
     pub expand_omega: f32,
     pub collapse_omega: f32,
     pub exit_omega: f32,
-    pub liquid_omega: f32,
-    pub liquid_zeta: f32,
 }
 
 impl SpeedProfile {
@@ -46,8 +44,6 @@ impl SpeedProfile {
                 expand_omega: 25.0,
                 collapse_omega: 28.0,
                 exit_omega: 24.0,
-                liquid_omega: 25.0,
-                liquid_zeta: 0.68,
             },
             MotionSpeed::Normal => Self {
                 drop_in: Duration::from_millis(360),
@@ -58,8 +54,6 @@ impl SpeedProfile {
                 expand_omega: 18.0,
                 collapse_omega: 21.0,
                 exit_omega: 17.5,
-                liquid_omega: 18.5,
-                liquid_zeta: 0.62,
             },
             MotionSpeed::Relaxed => Self {
                 drop_in: Duration::from_millis(480),
@@ -70,8 +64,6 @@ impl SpeedProfile {
                 expand_omega: 13.5,
                 collapse_omega: 16.0,
                 exit_omega: 13.5,
-                liquid_omega: 14.0,
-                liquid_zeta: 0.58,
             },
         }
     }
@@ -94,10 +86,9 @@ impl Phase {
     }
 }
 
-/// Scaled dimensions of the notification island in interface units.
+/// Logical dimensions of the top notification island (scaled globally by `cfg.general.size`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
-    pub factor: f32,
     pub orb: f32,
     pub pill_h: f32,
     pub stack_gap: f32,
@@ -110,30 +101,15 @@ pub struct Metrics {
 
 impl Metrics {
     /// `bar_top_offset` is the reserved strip height when the bar sits on the top edge and is visible.
-    pub fn new(size: IslandSize, edge: Edge, bar_top_offset: f32) -> Self {
-        let f = size.factor();
-        let h = (58.0 * f).round();
+    pub fn new(edge: Edge, bar_top_offset: f32) -> Self {
         let top_margin = if edge == Edge::Top && bar_top_offset > 0.0 { bar_top_offset + 10.0 } else { 14.0 };
-        Self {
-            factor: f,
-            orb: h,
-            pill_h: h,
-            stack_gap: (10.0 * f).round(),
-            pill_min_w: (248.0 * f).round(),
-            pill_max_w: (440.0 * f).round(),
-            icon: (30.0 * f).round(),
-            ring_pad: (5.0 * f).round(),
-            top_margin,
-        }
+        Self { orb: 58.0, pill_h: 58.0, stack_gap: 10.0, pill_min_w: 248.0, pill_max_w: 440.0, icon: 30.0, ring_pad: 5.0, top_margin }
     }
 
     /// Expanded pill width clamped to `[pill_min_w, pill_max_w]` and the screen width.
     pub fn pill_width(&self, text_w: f32, screen_w: f32) -> f32 {
-        let pad_left = (16.0 * self.factor).round();
-        let gap = (13.0 * self.factor).round();
-        let pad_right = (20.0 * self.factor).round();
         let icon_slot = self.icon + self.ring_pad * 2.0;
-        let want = pad_left + icon_slot + gap + text_w.ceil() + pad_right;
+        let want = 16.0 + icon_slot + 13.0 + text_w.ceil() + 20.0;
         want.clamp(self.pill_min_w, self.pill_max_w.min((screen_w - 32.0).max(self.orb)))
     }
 
@@ -177,11 +153,8 @@ impl Metrics {
 
     /// Center and radius of the circular countdown ring inside the expanded pill.
     pub fn ring_bounds(&self) -> (f32, f32, f32) {
-        let pad_left = (16.0 * self.factor).round();
         let outer = self.icon + self.ring_pad * 2.0;
-        let cx = pad_left + outer / 2.0;
-        let cy = self.pill_h / 2.0;
-        (cx, cy, outer / 2.0)
+        (16.0 + outer / 2.0, self.pill_h / 2.0, outer / 2.0)
     }
 }
 
@@ -210,7 +183,7 @@ mod tests {
 
     #[test]
     fn orb_and_pill_stay_horizontally_centered() {
-        let m = Metrics::new(IslandSize::Normal, Edge::Bottom, 0.0);
+        let m = Metrics::new(Edge::Bottom, 0.0);
         let sw = 1920.0;
         let pw = m.pill_width(200.0, sw);
         for phase in [Phase::DropIn, Phase::Expanded, Phase::Collapse, Phase::Exit] {
@@ -229,7 +202,7 @@ mod tests {
 
     #[test]
     fn stacked_islands_sit_cleanly_underneath_each_other() {
-        let m = Metrics::new(IslandSize::Normal, Edge::Bottom, 0.0);
+        let m = Metrics::new(Edge::Bottom, 0.0);
         let (top, _) = m.shape_at(Phase::Expanded, 1920.0, 320.0, 0);
         let (second, _) = m.shape_at(Phase::Expanded, 1920.0, 320.0, 1);
         let (third, _) = m.shape_at(Phase::Expanded, 1920.0, 320.0, 2);
@@ -240,18 +213,9 @@ mod tests {
 
     #[test]
     fn top_bar_pushes_island_below_strip() {
-        let bottom = Metrics::new(IslandSize::Auto, Edge::Bottom, 64.0);
-        let top = Metrics::new(IslandSize::Auto, Edge::Top, 64.0);
+        let bottom = Metrics::new(Edge::Bottom, 64.0);
+        let top = Metrics::new(Edge::Top, 64.0);
         assert_eq!(bottom.top_margin, 14.0);
         assert_eq!(top.top_margin, 74.0);
-    }
-
-    #[test]
-    fn size_presets_scale_orb_and_pill() {
-        let s = Metrics::new(IslandSize::Small, Edge::Bottom, 0.0);
-        let n = Metrics::new(IslandSize::Normal, Edge::Bottom, 0.0);
-        let l = Metrics::new(IslandSize::Large, Edge::Bottom, 0.0);
-        assert!(s.orb < n.orb && n.orb < l.orb);
-        assert!(s.pill_h < n.pill_h && n.pill_h < l.pill_h);
     }
 }

@@ -17,7 +17,7 @@ pub fn is_island(st: &State) -> bool {
 
 pub fn metrics(st: &State, bar_top: bool) -> Metrics {
     let strip = if bar_top { crate::layout::strip(st) } else { 0.0 };
-    Metrics::new(st.cfg.alerts.island_size, st.cfg.bar.edge, strip)
+    Metrics::new(st.cfg.bar.edge, strip)
 }
 
 /// Center `(cx, cy)` and radius `r` of the countdown ring on a corner card (`note.rs` icon at 16,16,36,36).
@@ -29,8 +29,8 @@ pub fn pill_width(ni: &NotifIsland, sh: &Shared, ctx: Ctx, m: Metrics) -> f32 {
     let n = &ni.toast.note;
     let title = if n.title.is_empty() { &n.app } else { &n.title };
     let body = n.body.replace('\n', " · ");
-    let title_w = sh.measure(title, 13.5 * m.factor, 600, None).0;
-    let body_w = sh.measure(&body, 12.5 * m.factor, 400, None).0;
+    let title_w = sh.measure(title, 13.5, 600, None).0;
+    let body_w = sh.measure(&body, 12.5, 400, None).0;
     let action_w = super::note::extra(sh, &ni.toast).map_or(0.0, |e| e.3 + 10.0) + if matches!(ni.toast.to, To::File(_)) { 34.0 } else { 0.0 };
     m.pill_width(title_w.max(body_w) + 2.0 + action_w, ctx.w)
 }
@@ -111,8 +111,7 @@ pub fn draw(ui: &mut Ui, seq: u64) {
     let icon_box = rect(rcx - rr, rcy - rr, rr * 2.0, rr * 2.0);
     super::note::face(ui, &ni.toast, icon_box);
 
-    let gap = (13.0 * m.factor).round();
-    let mut right_edge = a.w - (16.0 * m.factor).round();
+    let mut right_edge = a.w - 16.0;
     if let Some((label, name, extra_act, w)) = super::note::extra(ui.p.shared(), &ni.toast) {
         let bx = right_edge - w;
         ui.button(rect(bx, ((a.h - 28.0) / 2.0).round(), w, 28.0), None, &label, Kind::Normal, extra_act).label = name.into();
@@ -124,19 +123,17 @@ pub fn draw(ui: &mut Ui, seq: u64) {
         right_edge = bx - 6.0;
     }
 
-    let tx = icon_box.right() + gap;
+    let tx = icon_box.right() + 13.0;
     let tw = (right_edge - tx).max(0.0);
     if tw > 8.0 {
         let title = if n.title.is_empty() { &n.app } else { &n.title };
         let body = n.body.replace('\n', " · ");
-        let title_sz = 13.5 * m.factor;
-        let body_sz = 12.5 * m.factor;
         if body.is_empty() {
-            ui.text(title, rect(tx, 0.0, tw, a.h), title_sz, 600, c.text);
+            ui.text(title, rect(tx, 0.0, tw, a.h), 13.5, 600, c.text);
         } else {
-            let top = ((a.h - (20.0 + 18.0) * m.factor) / 2.0).round();
-            ui.text(title, rect(tx, top, tw, 20.0 * m.factor), title_sz, 600, c.text);
-            ui.text(&body, rect(tx, top + 20.0 * m.factor, tw, 18.0 * m.factor), body_sz, 400, c.dim);
+            let top = ((a.h - 38.0) / 2.0).round();
+            ui.text(title, rect(tx, top, tw, 20.0), 13.5, 600, c.text);
+            ui.text(&body, rect(tx, top + 20.0, tw, 18.0), 12.5, 400, c.dim);
         }
     }
 }

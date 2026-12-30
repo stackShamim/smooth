@@ -992,7 +992,7 @@ impl Overlay {
                     let _ = entry.surface.glass.content.Children()?.Remove(&old.visual);
                 }
                 let (rcx, rcy, rr) = if is_island { m.ring_bounds() } else { views::island::corner_ring_bounds() };
-                let stroke = (if is_island { 2.4 * m.factor } else { 2.2 } * k).max(1.5);
+                let stroke = (if is_island { 2.4 } else { 2.2 } * k).max(1.5);
                 let col = views::island::ring_color(st, &ni.toast.note);
                 let ring = CountdownRing::new(&self.gfx, 0.0, 0.0, rr * k, stroke, col)?;
                 let half = ring.visual.Size()?.X / 2.0;

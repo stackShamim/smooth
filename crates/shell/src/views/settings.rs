@@ -479,7 +479,6 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.in_pill",
             "alerts.card",
             "alerts.ring",
-            "alerts.island_size",
             "alerts.only_ours",
             "alerts.flashing",
             "alerts.screen",
@@ -1209,13 +1208,6 @@ fn alerts(l: &mut List) {
     l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
     if cfg.alerts.in_pill && cfg.alerts.card != Corner::Off {
         l.toggle(tr("Countdown ring"), tr("Show a glowing countdown ring around the notification icon"), cfg.alerts.ring, |c| c.alerts.ring ^= true);
-    }
-    if cfg.alerts.in_pill && cfg.alerts.card == Corner::TopCenter {
-        l.pick(
-            tr("Island size"),
-            "",
-            picks!(cfg.alerts.island_size, alerts.island_size; tr("Auto") => IslandSize::Auto, tr("Small") => IslandSize::Small, tr("Normal") => IslandSize::Normal, tr("Large") => IslandSize::Large),
-        );
     }
     l.button(tr("Test notification"), tr("Preview how new notifications look with your current settings"), tr("Send"), Act::TestNotification);
     l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);

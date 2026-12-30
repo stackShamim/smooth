@@ -163,20 +163,6 @@ impl Calendar {
 }
 choice!(Units { Celsius, Fahrenheit });
 choice!(
-    /// Size of the top notification island. `Auto` follows the app's general size.
-    IslandSize { Auto, Small, Normal, Large }
-);
-
-impl IslandSize {
-    pub fn factor(self) -> f32 {
-        match self {
-            IslandSize::Auto | IslandSize::Normal => 1.0,
-            IslandSize::Small => 0.86,
-            IslandSize::Large => 1.18,
-        }
-    }
-}
-choice!(
     /// How Start shows all apps: as tiles, or as a list under letters.
     AppsAs { Grid, List }
 );
@@ -1055,8 +1041,6 @@ pub struct Alerts {
     pub quiet_shared: bool,
     /// New ones show by themselves.
     pub in_pill: bool,
-    /// Size of the top center notification island.
-    pub island_size: IslandSize,
     /// Show a glowing countdown ring around the notification icon.
     pub ring: bool,
     /// On a floating card or top island instead of in the pill.
@@ -1355,7 +1339,6 @@ impl Default for Alerts {
             do_not_disturb: false,
             quiet_shared: true,
             in_pill: true,
-            island_size: IslandSize::Auto,
             ring: true,
             card: Corner::Off,
             only_ours: false,

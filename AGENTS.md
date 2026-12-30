@@ -73,6 +73,10 @@ Because community forks continuously ship new features, run this loop whenever c
    gh api "repos/<owner>/<repo>/commits/<sha>" -H "Accept: application/vnd.github.diff"
    ```
 5. **Check upstream first:** Always inspect `origin/main`'s `CHANGELOG.md` before porting — if upstream already shipped the feature, rebase onto `origin/main` instead of porting a fork copy.
+6. **Pre-Port Validation & Reuse Gate (MANDATORY before editing code):**
+   - Before porting ANY fork commit, audit what the fork actually changes versus what `0.7.1` already ships (existing views, configs, enums, timers, and overlay surfaces).
+   - If the feature overlaps an existing component (e.g., `views/note.rs`, `alerts`, `look.speed`, `general.size`), **extend the existing native component/config** instead of creating a parallel duplicate module or duplicate settings.
+   - Only add new code/config fields for genuinely missing capabilities — review conflicts first, then implement cleanly with minimal seams.
 
 ---
 

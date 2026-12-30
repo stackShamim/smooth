@@ -39,7 +39,8 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 |---|---|---|---|---|---|
 | `visual-liquid-glass` | D3D11 Liquid Glass / refraction (pick **1**) | `Aluokaking/smooth` (behind 0) *or* `Walifun/Smooth-U` (behind 5, 109★) | `RuslanAdyghe`, `123gg456atonix`, `basarersek`, `pmwork-personal`, `haxllo`, `verf1x`, `jing378`, `vietanh1109ab` | `feat-liquid-glass` | Planned |
 | `notif-top-island` | Unified notifications: `Island` (`TopCenter`) + stacked corners + optional `CountdownRing` + live preview on tap | `Pancer101/smooth` (`2b18eae`, unified w/ `0.7.1` `alerts`) | `ahmedebaya`, `alessandroferraridev` | core | Ported — **Settings → Notifications → `Show new ones` (`Off`/`Pill`/`Island`/`↖`/`↗`/`↙`/`↘`)**, `Countdown ring`, `Island size`, `Test notification` |
-| `telemetry-cpu-mem` | Colored stacked memory bar (+ per-core CPU queued) | `Agomy/smooth-extended` (`fe4b50a`, stacked memory bar) | `callmedinh-bmt`, `links-dev`, `mohmmed50`, `sTim1312` | core | Partial (Memory Bar Ported) — **Bar → `Memory` island** |
+| `telemetry-cpu-mem` | Colored stacked memory bar + per-core dual-thread CPU graph | `Agomy/smooth-extended` (`fe4b50a`, `0c84a37`) | `callmedinh-bmt`, `links-dev`, `mohmmed50`, `sTim1312` | core | Ported — **Bar → `Memory` & `Processor` islands** *(0 new settings)* |
+| `telemetry-dashboard` | Full-screen hardware dashboard (depends on `8d88fb9`, `4b32729`) | `Agomy/smooth-extended` (`e872780`) | — | core | Planned *(23 code files, queued as dedicated follow-up)* |
 | `hw-logitech-batt` | Logitech wireless & controller batteries | `AkiVonAkira/smooth` (`27aadf8`) | `pep287`, `hhormax`, `Falmz/Opal` | core | Ported — **Settings → Islands → `Batteries of devices`** *(reveals `Show percentages` when on)* |
 | `apps-recent-bt` | Zed/VS Code/RDP hover-expand recent + BT pairing | `wy122804912/smooth` (behind 0) | `aovkk02-spec`, `spankersq`, `t-aayu` | core | Planned |
 | `vertical-phonelink` | Phone Link HUD + 2-col upright tray + 80 ms hover | `sabinoprograma/smooth` (`d6c95e7`) | — | core | Ported — **Settings → Start and search → `Phone Link panel`** *(+ `Show all tray icons` on Islands)* |
@@ -102,8 +103,9 @@ All live bar/panel shots captured on the **main (primary) 1920×1080 screen** vi
 ### `search-everything` — Everything Sort File Results
 ![Start and search settings showing Sort file results](assets/verified/search-everything/settings.jpg)
 
-### `telemetry-cpu-mem` — Colored Stacked Memory Bar & Primary Bar
+### `telemetry-cpu-mem` — Colored Stacked Memory Bar & Per-Core CPU Graph
 ![Stacked memory bar inside Memory panel](assets/verified/telemetry-cpu-mem/memory-panel.png)
+![Processor panel showing live 4x2 per-core dual-thread sparkline grid](assets/verified/telemetry-cpu-mem/cpu-panel.png)
 ![Primary bar showing Memory island](assets/verified/telemetry-cpu-mem/bar.png)
 
 ### `notif-top-island` — Unified Top Island & Stacked Corner Notifications

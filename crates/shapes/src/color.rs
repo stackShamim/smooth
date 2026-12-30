@@ -229,6 +229,16 @@ impl Palette {
             }
         }
     }
+    /// For a second line next to one in the accent colour: green, or blue where the accent is a green itself.
+    pub fn second(&self) -> Color {
+        let ((a, s, _), (b, ..)) = (self.accent.hsl(), self.good.hsl());
+        let d = (a - b).abs();
+        if s > 0.15 && d.min(360.0 - d) < 50.0 {
+            rgb(if self.dark { 0x62a8ff } else { 0x2364c4 })
+        } else {
+            self.good
+        }
+    }
     /// For the parts of a whole, and what is left over. Any two can be told apart, whichever lie side by side, and with red-green blindness too:
     /// they differ in lightness as well. So they are fixed and have nothing to do with the accent.
     pub fn parts(&self) -> ([Color; 6], Color) {

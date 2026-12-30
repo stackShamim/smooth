@@ -35,10 +35,25 @@ impl Disk {
         format!("{label} {}", smooth_core::i18n::together(format!("({}:)", self.letter)))
     }
 }
+/// The load of the threads of a core, 0–1. Some cores have only one.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Core {
+    pub first: f32,
+    pub second: Option<f32>,
+}
+impl Core {
+    /// A core is as busy as the busier one of its threads: the mean would make one with no time left look half idle.
+    pub fn load(&self) -> f32 {
+        self.second.map_or(self.first, |s| s.max(self.first))
+    }
+}
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    pub cores: Vec<Core>,
+    /// How many threads the processor runs at once.
+    pub threads: usize,
     /// Seconds since Windows was started.
     pub uptime: i64,
     pub mem_used: u64,
@@ -70,6 +85,9 @@ pub struct Ask {
 #[derive(Default)]
 pub struct Sampler {
     cpu: (u64, u64),
+    /// Idle time and clock of each logical processor, and the core masks that group them.
+    logical: Vec<(i64, i64)>,
+    cores: Vec<u64>,
     net: Flow,
     net_at: Option<Instant>,
     /// Idle time and clock of each drive, by its number.
@@ -81,6 +99,72 @@ pub struct Sampler {
     top_at: Option<Instant>,
     cards: Cards,
     utility: Option<Utility>,
+}
+
+fn read_raw<T: Copy>(b: &[u64], at: usize) -> Option<T> {
+    (at + size_of::<T>() <= size_of_val(b)).then(|| unsafe { (b.as_ptr() as *const u8).add(at).cast::<T>().read_unaligned() })
+}
+/// Idle time and total (kernel + user) clock of each logical processor via `SystemProcessorPerformanceInformation` (class 8).
+fn logical() -> Vec<(i64, i64)> {
+    const PERF: i32 = 8;
+    const ENTRY_SIZE: usize = 48; // sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION)
+    windows_core::link!("ntdll.dll" "system" fn NtQuerySystemInformation(what: i32, out: *mut u64, len: u32, needed: *mut u32) -> NTSTATUS);
+    let mut buf = vec![0u64; 6 * 128];
+    let mut needed = 0u32;
+    for _ in 0..4 {
+        let len = (buf.len() * 8) as u32;
+        let st = unsafe { NtQuerySystemInformation(PERF, buf.as_mut_ptr(), len, &mut needed) };
+        if st == STATUS_SUCCESS {
+            let count = (needed as usize / ENTRY_SIZE).min(buf.len() * 8 / ENTRY_SIZE);
+            return (0..count)
+                .filter_map(|i| {
+                    let idle = read_raw::<i64>(&buf, i * ENTRY_SIZE)?;
+                    let kernel = read_raw::<i64>(&buf, i * ENTRY_SIZE + 8)?;
+                    let user = read_raw::<i64>(&buf, i * ENTRY_SIZE + 16)?;
+                    Some((idle, kernel + user))
+                })
+                .collect();
+        }
+        if st != STATUS_INFO_LENGTH_MISMATCH {
+            break;
+        }
+        buf = vec![0u64; (needed as usize / 8 + 64).next_multiple_of(6)];
+    }
+    vec![]
+}
+/// Which logical processors make up each physical core, as bitmasks.
+fn core_masks() -> Vec<u64> {
+    let (mut n, mut out) = (0u32, vec![]);
+    unsafe {
+        let _ = GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut n);
+        let mut b = vec![0u64; n as usize / 8 + 1];
+        if GetLogicalProcessorInformationEx(RelationProcessorCore, Some(b.as_mut_ptr() as _), &mut n).is_err() {
+            return out;
+        }
+        let mut at = 0;
+        while at < n as usize {
+            let Some(size) = read_raw::<u32>(&b, at + std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Size)).filter(|s| *s > 0) else { break };
+            let mask = std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Anonymous) + std::mem::offset_of!(PROCESSOR_RELATIONSHIP, GroupMask);
+            if let Some(g) = read_raw::<GROUP_AFFINITY>(&b, at + mask).filter(|g| g.Group == 0) {
+                out.push(g.Mask as u64);
+            }
+            at += size as usize;
+        }
+    }
+    out
+}
+/// Group logical processor loads into physical cores.
+fn per_core(cores: &[u64], logical: &[f32]) -> Vec<Core> {
+    let of = |m: &u64| {
+        let mut l = logical.iter().take(64).enumerate().filter(|(i, _)| m >> i & 1 == 1).map(|l| *l.1);
+        Some(Core { first: l.next()?, second: l.next() })
+    };
+    let v: Vec<Core> = cores.iter().filter_map(of).collect();
+    if v.is_empty() {
+        logical.iter().map(|l| Core { first: *l, second: None }).collect()
+    } else {
+        v
+    }
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -128,6 +212,14 @@ impl Sampler {
         }
         let time = if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 };
         let cpu = self.utility.as_mut().and_then(Utility::load).unwrap_or(time);
+        let now_logical = logical();
+        let loads: Vec<f32> = now_logical.iter().enumerate().map(|(i, n)| self.logical.get(i).map_or(0.0, |was| busy(*was, *n))).collect();
+        self.logical = now_logical;
+        if self.cores.is_empty() {
+            self.cores = core_masks();
+        }
+        let core_loads = per_core(&self.cores, &loads);
+        let threads = loads.len();
         let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
@@ -149,7 +241,7 @@ impl Sampler {
             vec![]
         };
         let uptime = unsafe { GetTickCount64() } as i64 / 1000;
-        Stats { cpu, uptime, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up, adapter, gpus }
+        Stats { cpu, cores: core_loads, threads, uptime, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up, adapter, gpus }
     }
     /// Nobody looks any more: let go of what is held open.
     pub fn rest(&mut self) {
@@ -358,6 +450,23 @@ pub(crate) fn disk(letter: char) -> Option<Disk> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_core_is_as_busy_as_the_busier_of_its_threads() {
+        let core = |first, second| Core { first, second };
+        assert_eq!(per_core(&[0b0011, 0b1100], &[1.0, 0.0, 0.2, 0.3]), [core(1.0, Some(0.0)), core(0.2, Some(0.3))]);
+        assert_eq!(per_core(&[0b011, 0b100, 0b1000], &[0.5, 0.25, 0.1]), [core(0.5, Some(0.25)), core(0.1, None)]);
+        assert_eq!(per_core(&[], &[0.5, 0.25]), [core(0.5, None), core(0.25, None)]);
+        assert_eq!((core(0.2, Some(0.3)).load(), core(0.2, None).load()), (0.3, 0.2));
+    }
+    #[test]
+    fn every_core_is_read() {
+        let mut s = Sampler::default();
+        s.sample(&Ask::default());
+        std::thread::sleep(Duration::from_millis(100));
+        let v = s.sample(&Ask::default());
+        assert!(!v.cores.is_empty() && v.cores.len() <= v.threads);
+        assert!(v.cores.iter().all(|c| (0.0..=1.0).contains(&c.load())));
+    }
     #[test]
     fn activity_is_the_time_not_idle() {
         assert_eq!(busy((0, 0), (75, 100)), 0.25);

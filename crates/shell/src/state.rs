@@ -768,6 +768,8 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    /// Per-core thread load history.
+    pub cores: Vec<VecDeque<os::stats::Core>>,
     /// The load of the graphics card that is shown.
     pub gpu: smooth_core::gpu::Past,
     pub traffic: VecDeque<(f32, f32)>,
@@ -999,6 +1001,7 @@ impl State {
             keyboard_until: None,
             stats: Default::default(),
             cpu: Default::default(),
+            cores: vec![],
             gpu: Default::default(),
             traffic: Default::default(),
             adapters: vec![],

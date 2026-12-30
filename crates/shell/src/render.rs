@@ -1109,6 +1109,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let gpu = |id, name: &str, load, used, total, celsius| os::stats::Gpu { id, name: name.into(), load, used, total, celsius };
     st.stats = os::stats::Stats {
         cpu: 0.41,
+        cores: vec![],
+        threads: 32,
         uptime: 3 * 86400 + 4 * 3600,
         mem_used: 27 * GB,
         mem_total: 32 * GB,

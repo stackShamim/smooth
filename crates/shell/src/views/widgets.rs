@@ -41,7 +41,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + (TOP + 1) as f32 * 38.0),
-            Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + cores_height(st) + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Gpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + CARD + st.stats.gpus.len().saturating_sub(1) as f32 * LINE + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
@@ -104,6 +104,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let up = if st.stats.uptime > 0 { tr("Up for {}").replace("{}", &span(st.stats.uptime)) } else { String::new() };
             meter_title(ui, &mut a, tr("Processor"), &up);
             lately(ui, &mut a, st.stats.cpu, &st.cpu);
+            cores(ui, a.cut_top(cores_height(st)));
             top(ui, a, By::Cpu);
         }
         Island::Gpu => {
@@ -280,6 +281,73 @@ fn shares(ui: &mut Ui, a: &mut Rect, v: f32) {
             ui.p.fill(p, 0.0, col);
         }
         x += w;
+    }
+}
+
+/// How many cores stand side by side, and how high each card is.
+fn cores_grid(n: usize) -> (usize, f32) {
+    match n {
+        0..=16 => (4, 42.0),
+        17..=32 => (8, 26.0),
+        _ => (12, 18.0),
+    }
+}
+/// Show the two-thread legend only when cores expose a second thread.
+fn cores_legend(st: &State) -> f32 {
+    if st.cores.iter().any(|c| c.back().is_some_and(|c| c.second.is_some())) {
+        22.0
+    } else {
+        0.0
+    }
+}
+fn cores_height(st: &State) -> f32 {
+    let n = st.cores.len();
+    let (cols, h) = cores_grid(n);
+    match n.div_ceil(cols) {
+        0 => 0.0,
+        rows => cores_legend(st) + rows as f32 * (h + 6.0) + 6.0,
+    }
+}
+/// A mini sparkline card for each physical core, with a curve per hardware thread.
+fn cores(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let (cols, h) = cores_grid(st.cores.len());
+    let mut legend = a.cut_top(cores_legend(st));
+    if legend.h > 0.0 {
+        legend = rect(legend.x + 4.0, legend.y, legend.w - 4.0, 16.0);
+        for (n, col) in [("1", c.accent), ("2", c.second())] {
+            let s = tr("Thread {}").replace("{}", n);
+            let r = legend.cut_left(ui.p.measure(&s, 11.0, 400) + 26.0);
+            ui.p.circle(r.x + 4.0, r.cy(), 3.0, col);
+            ui.text(&s, rect(r.x + 12.0, r.y, r.w - 12.0, r.h), 11.0, 400, c.dim);
+        }
+    }
+    for (n, row) in st.cores.chunks(cols).enumerate() {
+        let places = a.cut_top(h).columns(cols, 6.0);
+        a.cut_top(6.0);
+        for (i, (r, all)) in places.into_iter().zip(row).enumerate() {
+            let now = all.back().copied().unwrap_or_default();
+            ui.p.fill(r, 8.0, c.card);
+            let past = |of: fn(&smooth_platform::stats::Core) -> f32| {
+                let mut v = vec![0.0; 60usize.saturating_sub(all.len())];
+                v.extend(all.iter().map(of));
+                v
+            };
+            let mut chart = r.inset(6.0, 5.0);
+            if cols == 4 {
+                chart.cut_top(12.0);
+            }
+            ui.p.chart(chart, &past(|c| c.first), 1.3, c.accent, true);
+            if now.second.is_some() {
+                ui.p.chart(chart, &past(|c| c.second.unwrap_or(0.0)), 1.1, c.second(), false);
+            }
+            if cols == 4 {
+                let t = rect(r.x + 7.0, r.y + 3.0, r.w - 14.0, 13.0);
+                ui.text(&(n * cols + i + 1).to_string(), t, 9.5, 600, c.faint);
+                let v = now.load();
+                ui.right(&percent(v), t, 9.5, 600, if v > 0.8 { load_color(&c, v) } else { c.dim });
+            }
+        }
     }
 }
 

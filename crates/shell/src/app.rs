@@ -1780,6 +1780,15 @@ impl App {
             Msg::Stats(s, top) => {
                 let was = views::bar::meters(st);
                 st.cpu.push_back(s.cpu);
+                if st.cores.len() != s.cores.len() {
+                    st.cores = vec![Default::default(); s.cores.len()];
+                }
+                for (all, v) in st.cores.iter_mut().zip(&s.cores) {
+                    all.push_back(*v);
+                    while all.len() > 60 {
+                        all.pop_front();
+                    }
+                }
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 st.gpu.next(s.gpus.iter().map(|g| (g.id, g.load)), 60);
                 while st.cpu.len() > 60 {

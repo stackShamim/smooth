@@ -2,7 +2,7 @@
 import asyncio, os
 from playwright.async_api import async_playwright
 
-W = {1: [1, 2, 3], 21: range(10), 41: range(16), 42: [0], 61: range(7), 62: [1, 2]}
+W = {1: [1, 2, 3], 21: range(10), 41: range(16), 42: [0], 61: range(7), 62: [1, 2], 71: [1, 2, 3, 4]}
 
 
 async def main():

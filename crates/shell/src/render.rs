@@ -145,6 +145,31 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "dash" => return Some(views::dash::PARTS.map(What::Dash).to_vec()),
+        "dash-cpu" => What::Dash(Island::Cpu),
+        "dash-gpu" => What::Dash(Island::Gpu),
+        "dash-mem" => What::Dash(Island::Memory),
+        "dash-disk" => What::Dash(Island::Disk),
+        "dash-net" => What::Dash(Island::Network),
+        "cpu-detail" => {
+            st.meter_detailed = true;
+            What::Widget(Island::Cpu)
+        }
+        "mem-detail" => {
+            st.meter_detailed = true;
+            What::Widget(Island::Memory)
+        }
+        "gpu-detail" => {
+            st.meter_detailed = true;
+            What::Widget(Island::Gpu)
+        }
+        "disk-detail" => {
+            st.meter_detailed = true;
+            What::Widget(Island::Disk)
+        }
+        "net-detail" => {
+            st.meter_detailed = true;
+            What::Widget(Island::Network)
+        }
         "bar-squares" => {
             st.cfg.bar.start_button = StartButton::Squares;
             return Some(vec![]);
@@ -767,7 +792,7 @@ fn new_version(newer: bool) -> Update {
     let item = |t: &str| Note::Item(t.into());
     let notes = vec![
         Note::Head("New".into()),
-        item("Smooth updates itself: the pill tells when there is a new version, one click brings it."),
+        item("Stacked updates itself: the pill tells when there is a new version, one click brings it."),
         item("Windows can be moved to another screen by dragging their preview."),
         Note::Head("Better".into()),
         item("Alt+Tab lays windows out wider than tall."),

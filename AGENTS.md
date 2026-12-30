@@ -82,9 +82,14 @@ Before merging any feature branch into `main` or marking a ledger row `Ported`:
 1. `cargo fmt --check`
 2. `cargo clippy --all-targets` (no new warnings in touched code)
 3. `cargo test --workspace` (include unit tests for new `crates/core` logic)
-4. Smoke test with `<app> --try` (runs alongside the normal taskbar without altering Explorer)
-5. Update [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md) with exact `source fork`, `commit SHA`, `Cargo flag`, and `status`
-6. Note any notable **binary size delta** or **idle CPU / background thread** impact in the PR/commit message
+4. `cargo build --profile fast` (outputs `target/fast/stacked.exe` and `target/fast/stackedctl.exe`)
+5. **Live visual verification via `/wingmode`:**
+   - Launch `stacked.exe --try` in a persistent daemon session (`Start-Process -FilePath "...\target\fast\stacked.exe" -ArgumentList "--try" -Wait` with `IsDaemon: true`) so the shell job object does not kill it early.
+   - Wait 2–3 seconds, exercise the new feature (e.g. UI state, settings toggle, or `stackedctl.exe` IPC), then call `wingmode:look` with `screenshot: true`.
+   - Open and inspect the captured screenshot directly (`read_file`) to confirm zero visual clipping, overlap, or regressions — and verify the Windows taskbar remains untouched.
+   - Clean up any test state (`stackedctl focus stop`, remove test to-dos, etc.) and shut down cleanly with `stacked.exe --quit`.
+6. Update [docs/FEATURE_LEDGER.md](docs/FEATURE_LEDGER.md) with exact `source fork`, `commit SHA`, `Cargo flag`, and `status`
+7. Note any notable **binary size delta** or **idle CPU / background thread** impact in the PR/commit message
 
 ---
 

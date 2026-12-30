@@ -27,8 +27,8 @@ pub const BIN: &str = "shell:RecycleBinFolder";
 const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
 pub const SHOT_ROUND: f32 = 10.0;
-/// Static width of the horizontal pill (1.5x wider text field so it stays fixed across states).
-const PILL_W: f32 = 420.0;
+/// The most room for words of one's own.
+const WORDS_W: f32 = 320.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out along the bar: from left to right, or `down`. Without a painter it only measures.
@@ -1252,29 +1252,23 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 const KEY: f32 = 30.0;
 const COVER: f32 = 48.0;
 
-/// Draws `text` in `r`, scrolling it as a marquee when it is too wide to fit.
-fn scrolling(ui: &mut Ui, st: &State, text: &str, r: Rect, size: f32, weight: u16, col: Color) {
-    let style = Ui::style(size, weight, col, Align::Left);
-    if ui.out.marquee.is_none() && ui.p.measure(text, size, weight) > r.w && st.cfg.look.marquee && st.moves() && !st.saving() {
-        ui.out.marquee = Some((r, text.to_string(), style));
-    } else {
-        ui.p.text(text, r, style);
-    }
-}
-
 fn song(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     let c = ui.c;
+    let full = ui.p.measure(&t.title, 13.0, 600);
     let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
-    scrolling(ui, st, &t.title, title, 13.0, 600, c.text);
+    let style = Ui::style(13.0, 600, c.text, Align::Left);
+    if full > r.w && st.cfg.look.marquee && st.moves() && !st.saving() {
+        ui.out.marquee = Some((title, t.title.clone(), style));
+    } else {
+        ui.p.text(&t.title, title, style);
+    }
     if let Some(a) = artist {
-        scrolling(ui, st, &t.artist, a, 11.5, 400, c.dim);
+        ui.text(&t.artist, a, 11.5, 400, c.dim);
     }
 }
 
-/// Target static width of the horizontal pill on this screen.
-fn pill_target(ctx: Ctx) -> f32 {
-    PILL_W.min((ctx.w * 0.45).max(240.0)).round()
-}
+/// How wide the words of a song may be. One width for all of them, or the neighbours would move with every line.
+const LYRIC: f32 = 300.0;
 /// Whether the pill shows the words of the song.
 pub fn singing(st: &State) -> bool {
     st.lyrics.as_ref().is_some_and(|l| !l.is_empty()) && st.music().is_some_and(|t| t.playing)
@@ -1294,9 +1288,16 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
 }
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let now = st.pill(ctx.monitor);
-    says(f, st, ctx, now, pill_target(ctx));
+    let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint) {
+        let mut below = Flow { ui: None, sh: f.sh, c: f.c, x: 0.0, h: f.h, down: false };
+        says(&mut below, st, ctx, st.pill_below(ctx.monitor), 0.0);
+        below.x.ceil()
+    } else {
+        0.0
+    };
+    says(f, st, ctx, now, wide);
 }
-/// Keeps the horizontal pill at a static width `wide`, scrolling long text as a marquee so neighbours never shift.
+/// What comes up only for a moment stays as `wide` as what was there, as far as it can, so that the neighbours keep their places.
 fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
     let c = f.c;
     match what {
@@ -1304,41 +1305,22 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             // As round as it gets.
             (AtRest::Dot, _) => f.add(PILL_H, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent)),
             (AtRest::Weather, Some(w)) => {
-                let glyph = sky_glyph(w.sky, w.day);
-                let deg = degrees(st, w.temp);
-                let sky = super::widgets::sky_name(w.sky);
-                let glyph_w = f.wide(glyph, 16.0, 400).ceil() + 1.0;
-                let deg_w = f.wide(&deg, 13.5, 600).ceil() + 1.0;
-                let max_sky = (wide - 34.0 - glyph_w - 8.0 - deg_w - 8.0).max(40.0);
-                let sky_w = (f.wide(sky, 12.5, 400).ceil() + 1.0).min(max_sky);
-                let inner = glyph_w + 8.0 + deg_w + 8.0 + sky_w;
-                let side = ((wide - inner) / 2.0).max(16.0);
-                f.gap(side);
-                f.text(glyph, 16.0, 400, c.text);
+                f.gap(16.0);
+                f.text(sky_glyph(w.sky, w.day), 16.0, 400, c.text);
                 f.gap(8.0);
-                f.text(&deg, 13.5, 600, c.text);
+                f.text(&degrees(st, w.temp), 13.5, 600, c.text);
                 f.gap(8.0);
-                f.add(sky_w, |ui, r| scrolling(ui, st, sky, r, 12.5, 400, c.dim));
-                f.gap((wide - f.x).max(16.0));
+                f.text(super::widgets::sky_name(w.sky), 12.5, 400, c.dim);
+                f.gap(18.0);
             }
             _ => {
                 let words = resting(st);
                 let w = f.sh.measure(&words, 13.5, 600, None).0.ceil() + 1.0;
-                let room = (wide - 55.0).max(60.0);
-                if w <= room {
-                    let pad = ((wide - (8.0 + 9.0 + w)) / 2.0).max(18.0);
-                    f.gap(pad);
-                    f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
-                    f.gap(9.0);
-                    f.add(w, |ui, r| ui.text(&words, r, 13.5, 600, c.text));
-                    f.gap((wide - f.x).max(0.0));
-                } else {
-                    f.gap(18.0);
-                    f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
-                    f.gap(9.0);
-                    f.add(room, |ui, r| scrolling(ui, st, &words, r, 13.5, 600, c.text));
-                    f.gap(20.0);
-                }
+                f.gap(18.0);
+                f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
+                f.gap(9.0);
+                f.add(w.min(WORDS_W), |ui, r| ui.text(&words, r, 13.5, 600, c.text));
+                f.gap(20.0);
             }
         },
         Pill::Agents => {
@@ -1358,13 +1340,13 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 _ if waits => plural(n, "agent waits for you", "agents wait for you"),
                 _ => plural(n, "agent at work", "agents at work"),
             };
-            let room = (wide - 65.0).max(60.0);
-            f.add(room, |ui, r| {
+            let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
+            f.add(w.clamp(60.0, 230.0), |ui, r| {
                 if n > 1 {
-                    return scrolling(ui, st, &title, r, 13.0, 600, if waits { c.warn } else { c.text });
+                    return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
                 }
-                scrolling(ui, st, &title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                scrolling(ui, st, doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
+                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
             });
             f.gap(18.0);
         }
@@ -1388,10 +1370,11 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 }
             });
             f.gap(10.0);
-            let shown = (wide - 104.0).max(60.0);
+            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
+            let shown = w.clamp(60.0, 210.0);
             let Some(keys) = st.keys.filter(|k| k.monitor == ctx.monitor && st.cfg.pill.keys) else {
                 if singing(st) {
-                    f.add(shown, |ui, r| sung(ui, st, t, r));
+                    f.add(LYRIC.min(ctx.w * 0.16), |ui, r| sung(ui, st, t, r));
                 } else {
                     f.add(shown, |ui, r| song(ui, st, t, r));
                 }
@@ -1435,56 +1418,49 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
             let (time, full) = t.shown();
-            let like = if t.counts_up() { time.replace(|c: char| c.is_ascii_digit(), "0") } else { countdown(t.total) };
-            let label = if t.paused.is_some() {
-                tr("Paused")
-            } else if t.focus {
-                tr("Focus")
-            } else if t.counts_up() {
-                tr("Stopwatch")
-            } else {
-                tr("Timer")
-            };
-            let time_w = f.wide(&time, 15.0, 600).max(f.wide(&like, 15.0, 600)).ceil() + 1.0;
-            let label_w = f.wide(label, 12.5, 400).ceil() + 1.0;
-            let inner = 28.0 + 10.0 + time_w + 8.0 + label_w + 10.0 + 30.0;
-            let side = ((wide - inner) / 2.0).max(10.0);
-            f.gap(side);
+            f.gap(10.0);
             f.add(28.0, |ui, r| {
                 ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, full, c.accent, c.track);
                 ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
             });
             f.gap(10.0);
+            let like = if t.counts_up() { time.replace(|c: char| c.is_ascii_digit(), "0") } else { countdown(t.total) };
             f.sized(&time, &like, 15.0, 600, c.text);
             f.gap(8.0);
-            f.text(label, 12.5, 400, c.dim);
+            f.text(
+                if t.paused.is_some() {
+                    tr("Paused")
+                } else if t.focus {
+                    tr("Focus")
+                } else if t.counts_up() {
+                    tr("Stopwatch")
+                } else {
+                    tr("Timer")
+                },
+                12.5,
+                400,
+                c.dim,
+            );
             f.gap(10.0);
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
                 let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
                 ui.icon_button(r, gl, l, Act::TimerPause);
             });
-            f.gap((wide - f.x).max(8.0));
+            f.gap(8.0);
         }
         Pill::Toast => {
             let Some(t @ Toast { note: n, to, .. }) = &st.toast else { return };
             let file = if let To::File(p) = to { Some(p) } else { None };
-            let extra = super::note::extra(f.sh, t);
-            let chrome = 16.0 + 32.0 + 13.0 + 8.0 + if file.is_some() { 30.0 } else { 0.0 } + extra.as_ref().map_or(0.0, |e| e.3 + 6.0) + 30.0 + 12.0;
-            let w = (wide - chrome).max(150.0);
             f.gap(16.0);
             f.add(32.0, |ui, r| super::note::face(ui, t, r));
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
+            let site = n.source.as_ref().map_or(0.0, |s| (f.sh.measure(s, 11.5, 400, None).0 + 10.0).min(165.0));
+            let w = (f.sh.measure(&n.title, 13.5, 600, None).0 + site).max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                let title = if n.title.is_empty() { &n.app } else { &n.title };
-                let sub = if body.is_empty() { &n.app } else { &body };
-                if n.source.is_some() {
-                    ui.headline(title, n.source.as_deref(), rect(r.x, 11.0, r.w, 20.0), 13.5);
-                } else {
-                    scrolling(ui, st, title, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                }
-                scrolling(ui, st, sub, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+                ui.headline(if n.title.is_empty() { &n.app } else { &n.title }, n.source.as_deref(), rect(r.x, 11.0, r.w, 20.0), 13.5);
+                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
             f.gap(8.0);
             if let Some(p) = file {
@@ -1492,7 +1468,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                     ui.icon_button(r.center(28.0, 28.0), g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()));
                 });
             }
-            if let Some((label, name, act, w)) = extra {
+            if let Some((label, name, act, w)) = super::note::extra(f.sh, t) {
                 f.add(w, |ui, r| ui.button(r.center(w, 28.0), None, &label, Kind::Normal, act).label = name.into());
                 f.gap(6.0);
             }
@@ -1517,27 +1493,24 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             });
             f.gap(11.0);
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
-            let w = (wide - SHOT_GAP - place.w - 11.0 - 20.0).max(100.0);
+            let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                scrolling(ui, st, title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                scrolling(ui, st, sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
             });
             f.gap(20.0);
         }
         Pill::Code => {
             let Some(k) = &st.code else { return };
-            // With the digits that have to be typed.
-            let digits = spaced(&k.digits);
-            let digits_w = f.sh.typed(&digits, 16.0, 600, false).ceil() + 1.0;
-            let inner = 16.0 + 9.0 + digits_w + 10.0 + 16.0;
-            let side = ((wide - inner) / 2.0).max(18.0);
-            f.gap(side);
+            f.gap(18.0);
             f.icon(g::KEY, 14.0, c.dim);
             f.gap(9.0);
-            f.add(digits_w, |ui, r| ui.p.typed(&digits, r, 16.0, 600, c.text, false));
+            // With the digits that have to be typed.
+            let digits = spaced(&k.digits);
+            f.add(f.sh.typed(&digits, 16.0, 600, false).ceil() + 1.0, |ui, r| ui.p.typed(&digits, r, 16.0, 600, c.text, false));
             f.gap(10.0);
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
-            f.gap((wide - f.x).max(18.0));
+            f.gap(18.0);
         }
         Pill::Volume => {
             f.gap(16.0);
@@ -1567,26 +1540,23 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         }
         Pill::Keyboard => {
             let Some(l) = st.keyboard.layout() else { return };
-            hint(f, st, g::KEYBOARD, &l.name, "", wide);
+            hint(f, g::KEYBOARD, &l.name, "", wide);
         }
         Pill::Hint => {
             let Some(Hint { glyph, what, how, .. }) = &st.hint else { return };
-            hint(f, st, *glyph, what, how, wide);
+            hint(f, *glyph, what, how, wide);
         }
         Pill::Next(start, title) => {
             let min = (start - st.now + 59) / 60;
-            let when = if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() };
-            let when_w = f.wide(&when, 12.5, 400).ceil() + 1.0;
-            let join = st.call(start).map(|link| (link, f.wide(tr("Join"), 13.0, 600).ceil() + 24.0));
-            let tail = 8.0 + when_w + join.as_ref().map_or(18.0, |(_, w)| 10.0 + *w + 8.0);
-            let w = (wide - 16.0 - 17.0 - 10.0 - tail).max(80.0);
             f.gap(16.0);
             f.icon(g::CALENDAR, 15.0, c.accent);
             f.gap(10.0);
-            f.add(w, |ui, r| scrolling(ui, st, &title, r, 13.0, 600, c.text));
+            let w = f.sh.measure(&title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
             f.gap(8.0);
-            f.text(&when, 12.5, 400, c.dim);
-            if let Some((link, w)) = join {
+            f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.5, 400, c.dim);
+            if let Some(link) = st.call(start) {
+                let w = f.sh.measure(tr("Join"), 13.0, 600, None).0.ceil() + 24.0;
                 f.gap(10.0);
                 f.add(w, |ui, r| {
                     ui.button(r.center(w, 28.0), None, tr("Join"), Kind::Primary, Act::Join(link.clone()));
@@ -1728,16 +1698,15 @@ fn lines(f: &mut Flow, time: &str, date: &str) {
 }
 
 /// What has changed, in the middle of the pill.
-fn hint(f: &mut Flow, st: &State, glyph: char, what: &str, how: &str, wide: f32) {
+fn hint(f: &mut Flow, glyph: char, what: &str, how: &str, wide: f32) {
     let c = f.c;
+    let w = f.wide(what, 13.5, 600).min(230.0).ceil() + 1.0;
     let more = if how.is_empty() { 0.0 } else { 9.0 + f.wide(how, 12.5, 400).ceil() };
-    let max_w = (wide - 63.0 - more).max(60.0);
-    let w = (f.wide(what, 13.5, 600).ceil() + 1.0).min(max_w);
     let side = ((wide - 63.0 - w - more) / 2.0).max(0.0);
     f.gap(16.0 + side);
     f.icon(glyph, 16.0, c.dim);
     f.gap(11.0);
-    f.add(w, |ui, r| scrolling(ui, st, what, r, 13.5, 600, c.text));
+    f.add(w, |ui, r| ui.text(what, r, 13.5, 600, c.text));
     if more > 0.0 {
         f.gap(8.0);
         f.text(how, 12.5, 400, c.dim);

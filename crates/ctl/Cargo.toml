@@ -1,0 +1,17 @@
+[package]
+name = "stacked-ctl"
+description = "Lets scripts and agents use the to-do list, timer and focus mode of the running Stacked"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "stackedctl"
+path = "src/main.rs"
+
+[dependencies]
+smooth-core.workspace = true
+smooth-platform.workspace = true
+serde_json.workspace = true

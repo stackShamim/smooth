@@ -602,6 +602,7 @@ impl App {
         }
         a.look_at_keyboard();
         a.look_for_drives();
+        jobs::remote(&a.link);
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -1857,6 +1858,9 @@ impl App {
                 // Perhaps there is no network yet.
                 None => self.later(Tick::Weather, 60_000),
             },
+            Msg::Remote(words, to) => {
+                let _ = to.send(self.remote(&words));
+            }
             Msg::Here(_, Some((lat, lon))) => {
                 let town = smooth_core::feeds::Town { name: tr("Where I am").into(), region: String::new(), lat, lon };
                 self.set(|c| c.weather.town = Some(town));

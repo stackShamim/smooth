@@ -43,6 +43,8 @@ pub static DOCUMENTS: Turn = Turn(AtomicU64::new(0));
 
 /// Everything that arrives from other threads. A number in front is the turn it belongs to.
 pub enum Msg {
+    /// Words from `stackedctl`, and where the answer goes.
+    Remote(Vec<String>, Sender<String>),
     /// What is pinned in the Start menu of Windows, if it tells.
     StartPins(Option<Vec<smooth_core::tasks::Shortcut>>),
     Key(os::keys::Key),
@@ -452,6 +454,19 @@ pub fn files(link: &Link, query: String, everything: bool, everything_sort: u32)
     });
 }
 
+/// Questions of `stackedctl`. The thread sleeps until one comes.
+pub fn remote(link: &Link) {
+    use smooth_core::remote::{answer, pipe, words};
+    let link = link.clone();
+    os::pipe::serve(pipe(&data_dir().to_string_lossy()), move |line| match words(line) {
+        Ok(w) => {
+            let (tx, rx) = channel();
+            link.send(Msg::Remote(w, tx));
+            rx.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| answer(&Err("busy; it may still be done in a moment".into()), None))
+        }
+        Err(e) => answer(&Err(e), None),
+    });
+}
 pub fn weather(link: &Link, t: &Town, air: bool) {
     let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={:.3}&longitude={:.3}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7",

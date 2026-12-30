@@ -1,0 +1,88 @@
+# Feature Ledger — `Stacked` (`stackShamim/smooth`)
+
+Living single source of truth tracking every evaluated feature slot, chosen winner fork, competing/duplicate forks (do not re-evaluate unless they ship something genuinely new), Cargo flag, and status.
+
+**Last updated:** 2026-12-30 (baseline scan: `fursonek/smooth` `0.7.1` @ `0b93af7`)
+
+**Status values:** `Planned` · `In Progress` · `Ported` · `Upstreamed` · `Deferred` · `Rejected`
+
+---
+
+## Wave 0 — Foundation & Rebrand
+
+| Slot | Task / Source | SHA / Ref | Cargo Flag | Status | Notes |
+|---|---|---|---|---|---|
+| `base-0.7.1` | Rebase onto `fursonek/smooth:main` (`0.7.1`) | `0b93af7` | core | Done | Branch `wave0/stacked-0.7.1` created cleanly from `origin/main` |
+| `reapply-fork` | Re-apply `stackShamim/smooth` Scoop manifest & case-insensitive notification matching | `7a9347d`, `57118ca` | core | Done | Both commits cherry-picked cleanly onto `0.7.1` |
+| `rebrand` | Apply `Stacked` side-by-side identity (`stacked.exe` / `STACKED_HOME`) per [REBRAND_GUIDE.md](REBRAND_GUIDE.md) | `wave0/stacked-0.7.1` | core | Done | All 12 identity points rebranded; `Shell_TrayWnd` preserved; workspace tests pass |
+| `feat-seams` | Create `crates/shell/src/features/` + Cargo feature flags skeleton | — | core | Planned | Keeps hub-file edits to 1–3 lines |
+
+---
+
+## Wave 1 — Surgical & Isolated (`behind <= 3` or dedicated crate)
+
+| Slot | Feature | Winner Fork | Ref / SHA | Competing / Duplicate Forks | Cargo Flag | Status |
+|---|---|---|---|---|---|---|
+| `ai-opencode` | OpenCode AI plan limits | `ridvanaslan0/smooth` | `049f601` (behind 0) | `atostivint/smooth` | core | Planned |
+| `search-everything` | Everything advanced search & sorting | `rhurta/smooth` | 1 commit (behind 0) | `damian5602`, `IcekingJason/Velour` | core | Planned |
+| `bar-window-marks` | Multi-window marks + static marquee pill | `simai1/smooth` | 3 commits (behind 0) | — | core | Planned |
+| `ai-antigravity` | Antigravity CLI auto-poll & provider logos | `Notme08/smooth` | 1 commit (behind 3) | `GaBoron`, `ahmthn`, `callmedinh-bmt`, `AledSouza`, `ihyeonjun`, `Mavenara`, `MaTaReaL`, `sev7eny` | core | Planned |
+| `bar-desktop-drag` | Desktop toggle + overflow drag + multi-mon cleanup | `TuYun0906/smooth` | 1 commit (behind 3) | — | core | Planned |
+| `cli-smoothctl` | `smoothctl` CLI for scripts & AI agents | `qarlus/smooth` | `crates/ctl` | — | `feat-ctl` | Planned |
+| `hw-nitrosense` | Acer NitroSense profile switcher | `LocketX/smooth-acer-nitrosense` | `crates/nitro` (behind 0) | — | `feat-nitro` | Planned |
+
+---
+
+## Wave 2 — Core Editions (1 Winner per Slot, Active `0.7.x` Forks)
+
+| Slot | Feature | Winner Fork | Competing / Duplicate Forks | Cargo Flag | Status |
+|---|---|---|---|---|---|
+| `visual-liquid-glass` | D3D11 Liquid Glass / refraction (pick **1**) | `Aluokaking/smooth` (behind 0) *or* `Walifun/Smooth-U` (behind 5, 109★) | `RuslanAdyghe`, `123gg456atonix`, `basarersek`, `pmwork-personal`, `haxllo`, `verf1x`, `jing378`, `vietanh1109ab` | `feat-liquid-glass` | Planned |
+| `notif-top-island` | Animated top notification island w/ countdown ring | `Pancer101/smooth` (behind 0) | `ahmedebaya`, `alessandroferraridev` | core | Planned |
+| `telemetry-cpu-mem` | Per-core CPU graph + stacked memory bar + clickable rows | `Agomy/smooth-extended` (behind 0) | `callmedinh-bmt`, `links-dev`, `mohmmed50`, `sTim1312` | core | Planned |
+| `hw-logitech-batt` | Logitech wireless & controller batteries | `AkiVonAkira/smooth` (behind 0) | `pep287`, `hhormax`, `Falmz/Opal` | core | Planned |
+| `apps-recent-bt` | Zed/VS Code/RDP hover-expand recent + BT pairing | `wy122804912/smooth` (behind 0) | `aovkk02-spec`, `spankersq`, `t-aayu` | core | Planned |
+| `vertical-phonelink` | Phone Link HUD + 2-col upright tray + 80 ms hover | `sabinoprograma/smooth` (behind 0) | — | core | Planned |
+| `prod-obsidian-gcal` | Obsidian Quick Notes + 2-way Google Calendar | `ahmedebaya/smooth` (behind 0) | `Dago0025`, `MMETehrani` | `feat-google-sync` | Planned |
+| `mac-minimize-badge` | Minimize-to-icon animation + red unread badge counts | `by-sonic/smooth-ru` (behind 0, 34★) | `Zaboon`, `iamhalis`, `ThanhThien-coder`, `igonigonzalez` | core | Planned |
+| `time-alarms-shutdown` | Alarms, reminders, shutdown timer, cover colors | `basarersek/smooth` (behind 0, 7★) | — | core | Planned |
+| `search-spotlight` | Centered Spotlight launcher (40% work area) | `Aluokaking/smooth` (behind 0) | `IcekingJason/Velour` | core | Planned |
+
+---
+
+## Wave 3 — Force Multiplier & Heavy Opt-In Features (Port by Spec)
+
+| Slot | Feature | Primary Spec Source | Cargo Flag | Status | Notes |
+|---|---|---|---|---|---|
+| `ext-rhai-widgets` | **Rhai scripted custom widgets** | `doanlong266/smooth` (+ `AledSouza` JSON spec) | `feat-rhai-widgets` | Planned | Replaces ~30 one-off custom info islands |
+| `audio-stt` | Native speech-to-text (clipboard workflow) | `andrejsstepanovs/smooth` (`crates/stt`) | `feat-stt` | Planned | Opt-in mic capture |
+| `capture-recorder` | MP4 screen recorder + vector annotation editor | `Vishy-MK/smooth`, `tomtothetiddy-hub/Drift` | `feat-screen-record` | Planned | Heavy media deps |
+| `audio-visualizer` | Configurable taskbar audio visualizer | `jomski77/smooth` | core (off by default) | Planned | Zero cost when off |
+| `dock-fisheye` | macOS cosine-bell fisheye magnification | `MMETehrani/smooth-pro` | core (off by default) | Planned | Pre-`0.7` fork; port math only |
+| `prod-gmail-totp` | Gmail OAuth inbox + local TOTP widget | `Lonivxy/smooth` | `feat-gmail` | Planned | OAuth + pooled HTTPS |
+| `prod-outlook-local` | Local Classic Outlook calendar source | `stevenxoyo/smooth` | `feat-outlook` | Planned | Opt-in COM read |
+| `hw-galaxy-buds` | Galaxy Buds3 Pro controls & Devices island | `trongandev/smooth` | core | Planned | Check overlap w/ `hw-logitech-batt` |
+| `sec-hardening` | Signed update manifest + Authenticode + state encryption | `putman-technologies/PutmanSmooth`, `Azaki12/smooth` | core | Planned | High-value trust improvements |
+| `ai-chat-agent` | In-panel Claude / Gemini chat | `davekg8/smooth`, `icadux/smooth` | `feat-ai-chat` | Deferred | Keep optional due to scope/API keys |
+
+---
+
+## Explicitly Rejected / Out-of-Scope Categories
+
+| Category | Examples | Reason |
+|---|---|---|
+| Cross-platform ports | `calebtrueman/Linden`, `Elasfari/smooth`, `SannyGrooves/smooth-Linux-`, `IrfanNG/smooth` | Different OS architectures (Windows-first fork) |
+| Localization-only forks | `whgds1360`, `0401lucky`, `XianYuYaaa`, etc. | Upstream `0.7.0` ships 40 languages + RTL natively |
+| Rebrands / full-OS suites | `stillbar`, `WinTaskX`, `ButterSmooth`, `Clearpane` Explorer | Out of scope for a lean bar/launcher binary |
+| One-off static info islands | Currency, Docker, qBittorrent, etc. | Implement as **Rhai widget scripts** once `ext-rhai-widgets` lands |
+| Pre-`0.7` duplicate fixes | Tray/Alt+Tab/Win+D patches from `0.4–0.6` forks | Most already merged in upstream `0.7.0` / `0.7.1` |
+
+---
+
+## Update Protocol (For Future Agent Runs)
+
+When `python scripts/analyze_forks.py --download-images` detects new commits or forks:
+1. Check if the feature already belongs to an existing slot above.
+2. If it's a better implementation than the current `Planned` winner, swap it and move the old winner to *Competing / Duplicate Forks*.
+3. If it's a genuinely new unique feature, append a new row with `slot`, `source fork`, `SHA`, `behind_by`, and recommended `Cargo flag`.
+4. Never delete `Ported` or `Rejected` rows — they are the memory preventing duplicate work across agent sessions.

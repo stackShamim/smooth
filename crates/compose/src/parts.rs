@@ -388,3 +388,94 @@ impl Lens {
         self.props.StartAnimation(h!("k"), &a)
     }
 }
+
+/// A glowing circular countdown ring driven entirely by the compositor.
+pub struct CountdownRing {
+    pub visual: ShapeVisual,
+    geos: [CompositionEllipseGeometry; 3],
+    shapes: [CompositionSpriteShape; 4],
+}
+
+impl CountdownRing {
+    /// Centred at `(cx, cy)` with radius `r` and core stroke width `stroke`, in physical pixels.
+    pub fn new(gfx: &Gfx, cx: f32, cy: f32, r: f32, stroke: f32, col: Color) -> Result<CountdownRing> {
+        let c = &gfx.compositor;
+        let pad = (stroke * 3.5).ceil();
+        let side = (r + pad) * 2.0;
+        let half = side / 2.0;
+        let visual = c.CreateShapeVisual()?;
+        visual.SetSize(v2(side, side))?;
+        visual.SetOffset(v3((cx - half).round(), (cy - half).round()))?;
+        visual.SetCenterPoint(v3(half, half))?;
+        visual.SetRotationAngleInDegrees(-90.0)?;
+        visual.SetOpacity(0.0)?;
+
+        let make_geo = || -> Result<CompositionEllipseGeometry> {
+            let g = c.CreateEllipseGeometry()?;
+            g.SetCenter(v2(half, half))?;
+            g.SetRadius(v2(r, r))?;
+            Ok(g)
+        };
+        let make_shape = |g: &CompositionEllipseGeometry, width: f32, round: bool| -> Result<CompositionSpriteShape> {
+            let s = c.CreateSpriteShapeWithGeometry(g)?;
+            s.SetStrokeThickness(width)?;
+            if round {
+                s.SetStrokeStartCap(CompositionStrokeCap::Round)?;
+                s.SetStrokeEndCap(CompositionStrokeCap::Round)?;
+            }
+            visual.Shapes()?.Append(&s)?;
+            Ok(s)
+        };
+
+        let track_geo = make_geo()?;
+        let track = make_shape(&track_geo, stroke, false)?;
+        let g_outer = make_geo()?;
+        let outer = make_shape(&g_outer, stroke * 3.2, true)?;
+        let g_mid = make_geo()?;
+        let mid = make_shape(&g_mid, stroke * 2.0, true)?;
+        let g_core = make_geo()?;
+        let core = make_shape(&g_core, stroke, true)?;
+
+        let ring = CountdownRing { visual, geos: [g_outer, g_mid, g_core], shapes: [track, outer, mid, core] };
+        ring.color(gfx, col)?;
+        Ok(ring)
+    }
+
+    pub fn color(&self, gfx: &Gfx, col: Color) -> Result<()> {
+        let c = &gfx.compositor;
+        let alphas = [0.14, 0.14, 0.30, 1.0];
+        for (shape, a) in self.shapes.iter().zip(alphas) {
+            let b = c.CreateColorBrushWithColor(ui_color(col.alpha(a)))?;
+            shape.SetStrokeBrush(&b)?;
+        }
+        Ok(())
+    }
+
+    /// Draw the glowing ring 360° around the icon with a soft bloom, then drain smoothly to empty.
+    pub fn start(&self, duration: Duration, fade_in: Duration, delay: Duration) -> Result<()> {
+        let c = self.visual.Compositor()?;
+        let total = duration.max(Duration::from_millis(200));
+        let draw_in = Duration::from_millis(650).min(total / 3);
+        let draw_frac = (draw_in.as_secs_f32() / total.as_secs_f32()).clamp(0.02, 0.5);
+        let linear = c.CreateLinearEasingFunction()?;
+        let draw_ease = c.CreateCubicBezierEasingFunction(v2(0.42, 0.0), v2(0.2, 1.0))?;
+        for g in &self.geos {
+            g.SetTrimEnd(0.0)?;
+            let a = c.CreateScalarKeyFrameAnimation()?;
+            a.InsertKeyFrame(0.0, 0.0)?;
+            a.InsertKeyFrameWithEasingFunction(draw_frac, 1.0, &draw_ease)?;
+            a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &linear)?;
+            a.SetDuration(span(total))?;
+            if !delay.is_zero() {
+                a.SetDelayTime(span(delay))?;
+                a.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
+            }
+            g.StartAnimation(h!("TrimEnd"), &a)?;
+        }
+        fade(&self.visual, Some(0.0), 1.0, fade_in.min(Duration::from_millis(90)), delay)
+    }
+
+    pub fn hide(&self, time: Duration) -> Result<()> {
+        fade(&self.visual, None, 0.0, time, Duration::ZERO)
+    }
+}

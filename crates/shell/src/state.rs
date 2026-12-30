@@ -57,6 +57,8 @@ pub enum What {
     Tip(String),
     /// A notification on a card in a corner of the screen.
     Note,
+    /// Animated top notification island.
+    NotifIsland(u64),
     Settings(Page),
     Welcome(u8),
 }
@@ -367,7 +369,9 @@ pub enum Act {
     /// Show a thread of T3 Code.
     Agent(String),
     NoteDismiss(u32),
+    IslandDismiss(u64),
     NotesDismiss(Vec<u32>),
+    TestNotification,
     /// Show all notifications of a sender, or only the newest again.
     Unfold(String),
     NotesClear,
@@ -533,6 +537,23 @@ pub struct Toast {
     pub until: Instant,
     /// Where a click leads.
     pub to: To,
+}
+
+#[derive(Clone, Debug)]
+pub struct NotifIsland {
+    pub toast: Toast,
+    pub phase: smooth_core::island::Phase,
+    pub until: Instant,
+    pub hold: Duration,
+    /// `None` shows on every screen (`IslandScreen::All`).
+    pub monitor: Option<isize>,
+    pub seq: u64,
+}
+
+impl NotifIsland {
+    pub fn shows_on(&self, monitor: isize) -> bool {
+        self.monitor.is_none_or(|m| m == monitor)
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
@@ -760,6 +781,8 @@ pub struct State {
     /// The sender whose notifications are all listed.
     pub unfolded: Option<String>,
     pub toast: Option<Toast>,
+    pub notif_islands: Vec<NotifIsland>,
+    pub notif_seq: u64,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
@@ -985,6 +1008,8 @@ impl State {
             notes_denied: false,
             unfolded: None,
             toast: None,
+            notif_islands: vec![],
+            notif_seq: 0,
             code: None,
             shot: None,
             volume_until: None,
@@ -1451,7 +1476,7 @@ impl State {
     /// What it shows when that moment is over.
     pub fn pill_below(&self, monitor: isize) -> Pill {
         let now = Instant::now();
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off);
+        let toast = (!self.cfg.alerts.island).then(|| self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off)).flatten();
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if shot.is_some() && shot > toast {
             // Of these two whichever came last.

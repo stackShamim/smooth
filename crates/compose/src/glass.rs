@@ -294,6 +294,13 @@ impl Glass {
         v.StartAnimation(h!("Offset"), &x)
     }
 
+    /// Tie a visual to `(dx, dy)` relative to the glass's animated top-left corner.
+    pub fn pin_offset(&self, v: &Visual, dx: f32, dy: f32) -> Result<()> {
+        let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax + {dx}, g.py - g.h * g.ay + {dy}, 0)")))?;
+        x.SetReferenceParameter(h!("g"), &self.props)?;
+        v.StartAnimation(h!("Offset"), &x)
+    }
+
     fn numbers(&self, s: Shape) -> [f32; 5] {
         let (ax, ay) = self.anchor.get();
         [s.rect.x + s.rect.w * ax, s.rect.y + s.rect.h * ay, s.rect.w, s.rect.h, s.radius]
@@ -567,6 +574,33 @@ pub fn go_at(o: &impl Interface, name: &HSTRING, from: Option<f32>, to: f32, on:
 }
 pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>, after: Duration) -> Result<()> {
     SIDES.iter().try_for_each(|n| go(v, n, from, to, on, after))
+}
+
+/// Liquid water-drop squash-and-stretch keyframe curve on `Scale.X` / `Scale.Y`.
+pub fn water_drop(v: &impl Interface, time: Duration, enter: bool) -> Result<()> {
+    let v: Visual = v.cast()?;
+    let c = v.Compositor()?;
+    let dur = span(time.max(Duration::from_millis(1)));
+    type Curve = &'static [(f32, f32)];
+    let (kx, ky): (Curve, Curve) = if enter {
+        (&[(0.0, 0.56), (0.35, 0.78), (0.68, 1.12), (0.86, 0.97), (1.0, 1.0)], &[(0.0, 1.48), (0.35, 1.24), (0.68, 0.88), (0.86, 1.03), (1.0, 1.0)])
+    } else {
+        (&[(0.0, 1.0), (0.45, 0.86), (1.0, 0.60)], &[(0.0, 1.0), (0.45, 1.16), (1.0, 1.42)])
+    };
+    for (prop, keys) in [(h!("Scale.X"), kx), (h!("Scale.Y"), ky)] {
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        let e = ease(&c)?;
+        for (i, &(t, val)) in keys.iter().enumerate() {
+            if i == 0 {
+                a.InsertKeyFrame(t, val)?;
+            } else {
+                a.InsertKeyFrameWithEasingFunction(t, val, &e)?;
+            }
+        }
+        a.SetDuration(dur)?;
+        v.StartAnimation(prop, &a)?;
+    }
+    Ok(())
 }
 
 /// Quick start, long soft landing.

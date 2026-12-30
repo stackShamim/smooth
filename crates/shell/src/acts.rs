@@ -431,7 +431,7 @@ impl App {
                 }
             }
             Act::NoteOpen(id) => {
-                let note = self.st.note(id).cloned();
+                let note = self.st.note(id).cloned().or_else(|| self.st.notif_islands.iter().find(|i| i.toast.note.id == id).map(|i| i.toast.note.clone()));
                 // After a while of focus: to the break that has begun, and to what came in the meantime.
                 let home = self.st.toast.as_ref().is_some_and(|t| t.note.id == id && t.to == To::Timer(true));
                 self.dismiss(id);
@@ -459,10 +459,20 @@ impl App {
                 self.st.unfolded = Some(from).filter(|f| self.st.unfolded.as_ref() != Some(f));
                 self.dirty |= topic::NOTES;
             }
+            Act::IslandDismiss(seq) => {
+                let id = self.st.notif_islands.iter().find(|i| i.seq == seq).map_or(0, |i| i.toast.note.id);
+                if id != 0 {
+                    self.to.notes(notify::Cmd::Remove(id));
+                    self.st.notes.retain(|n| n.id != id);
+                }
+                self.dismiss_island_seq(seq);
+            }
+            Act::TestNotification => self.say(tr("Notification island"), tr("Notifications now appear here")),
             Act::NotesClear => {
                 self.to.notes(notify::Cmd::Clear);
                 self.st.notes.clear();
                 self.st.toast = None;
+                self.dismiss_all_islands();
                 self.dirty |= topic::NOTES;
             }
             Act::CopyCode => {

@@ -40,7 +40,7 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 | `visual-liquid-glass` | D3D11 Liquid Glass / refraction (pick **1**) | `Aluokaking/smooth` (behind 0) *or* `Walifun/Smooth-U` (behind 5, 109★) | `RuslanAdyghe`, `123gg456atonix`, `basarersek`, `pmwork-personal`, `haxllo`, `verf1x`, `jing378`, `vietanh1109ab` | `feat-liquid-glass` | Planned |
 | `notif-top-island` | Unified notifications: `Island` (`TopCenter`) + stacked corners + optional `CountdownRing` + live preview on tap | `Pancer101/smooth` (`2b18eae`, unified w/ `0.7.1` `alerts`) | `ahmedebaya`, `alessandroferraridev` | core | Ported — **Settings → Notifications → `Show new ones` (`Off`/`Pill`/`Island`/`↖`/`↗`/`↙`/`↘`)**, `Countdown ring`, `Island size`, `Test notification` |
 | `telemetry-cpu-mem` | Colored stacked memory bar + per-core dual-thread CPU graph | `Agomy/smooth-extended` (`fe4b50a`, `0c84a37`) | `callmedinh-bmt`, `links-dev`, `mohmmed50`, `sTim1312` | core | Ported — **Bar → `Memory` & `Processor` islands** *(0 new settings)* |
-| `telemetry-dashboard` | Full-screen hardware dashboard (CPU/cores/clock, GPU/VRAM/temp/fan/power, Memory stacked bar, Disks read/write I/O, Network) | `Agomy/smooth-extended` (`e872780`, `8d88fb9` I/O readers) | — | core | Ported — **Any meter panel (`Memory`/`Processor`/`GPU`/`Disk`/`Network`) → Expand icon**, **Search → `Dashboard`**, **Settings → General → `Open the dashboard again`** |
+| `telemetry-dashboard` | Full-screen hardware dashboard + portrait `Summary`/`Details` meter panel toggle (`bar.meter_panel`) | `Agomy/smooth-extended` (`e872780`, `8d88fb9`) + Stacked native | — | core | Ported — **Any meter panel → Details/Summary icon or Expand icon**, **Settings → Islands → `Meter panel`**, **Search → `Dashboard`**, **Settings → General → `Open the dashboard again`** |
 | `hw-logitech-batt` | Logitech wireless & controller batteries | `AkiVonAkira/smooth` (`27aadf8`) | `pep287`, `hhormax`, `Falmz/Opal` | core | Ported — **Settings → Islands → `Batteries of devices`** *(reveals `Show percentages` when on)* |
 | `apps-recent-bt` | Zed / VS Code / RDP recent projects in native jump list *(BT connect/disconnect already in `0.7.1` `net.rs`)* | `wy122804912/smooth` (`ae2caf0`, recent readers only) | `aovkk02-spec`, `spankersq`, `t-aayu` | core | Ported — **Right-click `Zed` / `VS Code` / `Remote Desktop` on bar** *(reuses `jumps.rs` & `sqlite.rs`)* |
 | `vertical-phonelink` | Phone Link HUD + 2-col upright tray + 80 ms hover | `sabinoprograma/smooth` (`d6c95e7`) | — | core | Ported — **Settings → Start and search → `Phone Link panel`** *(+ `Show all tray icons` on Islands)* |
@@ -120,9 +120,12 @@ All live bar/panel shots captured on the **main (primary) 1920×1080 screen** vi
 ![Alarms panel live on primary screen](assets/verified/time-alarms-shutdown/alarms-panel.png)
 ![Shut down timer panel live on primary screen](assets/verified/time-alarms-shutdown/shutdown-panel.png)
 
-### `telemetry-dashboard` — Full-Screen Hardware Dashboard
+### `telemetry-dashboard` — Full-Screen Hardware Dashboard & Portrait Meter Panels
 ![Processor panel showing new Open the dashboard button](assets/verified/telemetry-dashboard/processor-panel.png)
 ![Live full-screen hardware dashboard on primary screen](assets/verified/telemetry-dashboard/dashboard-live.png)
+![Processor summary panel with Details / Dashboard / Task Manager buttons](assets/verified/telemetry-dashboard/cpu-summary.png)
+![Processor portrait Details panel with per-core curves and clock speed](assets/verified/telemetry-dashboard/cpu-details.png)
+![Disks portrait Details panel with per-drive curves and per-program I/O](assets/verified/telemetry-dashboard/disk-details.png)
 
 ### `apps-recent-bt` — Zed Recent Projects in Native Jump List
 ![Right-clicking Zed on the bar showing Recent -> Automation](assets/verified/apps-recent-bt/zed-jump-list.png)

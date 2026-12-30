@@ -104,6 +104,10 @@ choice!(
     Meters { Full, Compact, Number }
 );
 choice!(
+    /// Whether clicking a meter island opens the short summary panel or the detailed portrait panel.
+    MeterPanel { Summary, Details }
+);
+choice!(
     /// What the pill shows while nothing is going on. `Weather` is the date until there is a forecast. `Nothing`: the pill is not on
     /// the bar until there is something to say.
     AtRest { Greeting, Date, Weather, Words, Dot, Nothing }
@@ -558,6 +562,7 @@ pub struct Bar {
     /// Show a window whole while pointing at its preview.
     pub peek: bool,
     pub meters: Meters,
+    pub meter_panel: MeterPanel,
     pub disk: DiskShows,
     /// Which drive the disk island is about, by its letter. Empty is the first one, `all` all of them together.
     pub drive: String,
@@ -1233,6 +1238,7 @@ impl Default for Bar {
             previews: Previews::Always,
             peek: false,
             meters: Meters::Full,
+            meter_panel: MeterPanel::Summary,
             disk: DiskShows::Free,
             drive: String::new(),
             adapter: String::new(),

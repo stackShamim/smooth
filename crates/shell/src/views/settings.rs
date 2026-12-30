@@ -392,6 +392,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.left",
             "bar.right",
             "bar.meters",
+            "bar.meter_panel",
             "bar.disk",
             "bar.drive",
             "bar.adapter",
@@ -834,6 +835,13 @@ fn islands(l: &mut List) {
             tr("Meters"),
             tr("Memory, processor and the like"),
             picks!(cfg.bar.meters, bar.meters; tr("Full") => Meters::Full, tr("Compact") => Meters::Compact, tr("Only the number") => Meters::Number),
+        );
+    }
+    if Island::ALL.iter().any(|i| i.meter() && cfg.bar.zone(*i).is_some()) {
+        l.pick(
+            tr("Meter panel"),
+            tr("Default view when opening a meter panel"),
+            picks!(cfg.bar.meter_panel, bar.meter_panel; tr("Summary") => MeterPanel::Summary, tr("Details") => MeterPanel::Details),
         );
     }
     l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));

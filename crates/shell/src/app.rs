@@ -290,7 +290,7 @@ pub struct App {
     /// Something in full screen lies on top of it.
     pub dash_below: bool,
     /// In how many looks the lists of programs for the dashboard are due.
-    lists_in: u8,
+    pub(crate) lists_in: u8,
     pub shown: Shown,
     pub dirty: u32,
     /// How many times something of the network was switched on or off.
@@ -821,7 +821,14 @@ impl App {
         }
     }
 
-    /// By what programs are to be listed now. All of them for the dashboard, but only when they are due.
+    /// Whether a meter panel is currently open in detailed portrait mode.
+    fn meter_detail_open(&self) -> Option<Island> {
+        match self.shown.panel.as_ref().map(|p| &p.what) {
+            Some(What::Widget(i)) if i.meter() && self.st.meter_detailed => Some(*i),
+            _ => None,
+        }
+    }
+    /// By what programs are to be listed now. All of them for the dashboard, or the active metric's list for a meter panel.
     fn lists(&self, due: bool) -> Vec<stats::By> {
         if self.dash_seen() {
             return if due { crate::views::dash::LISTS.to_vec() } else { vec![] };
@@ -830,6 +837,8 @@ impl App {
             Some(What::Widget(Island::Memory)) => vec![stats::By::Memory],
             Some(What::Widget(Island::Cpu)) => vec![stats::By::Cpu],
             Some(What::Widget(Island::Gpu)) => vec![stats::By::Gpu],
+            Some(What::Widget(Island::Disk)) if self.st.meter_detailed => vec![stats::By::Disk],
+            Some(What::Widget(Island::Network)) if self.st.meter_detailed => vec![stats::By::Network],
             _ => vec![],
         }
     }
@@ -996,6 +1005,7 @@ impl App {
                 };
                 let (disk, gpu) = (self.shows(|i| i == Island::Disk), self.shows(|i| i == Island::Gpu));
                 let dash = self.dash_seen();
+                let detail = self.meter_detail_open();
                 let (disks, card) = (dash || widget == Some(Island::Disk), dash || widget == Some(Island::Gpu));
                 let ask = stats::Ask {
                     disks: disks || disk,
@@ -1004,9 +1014,9 @@ impl App {
                     gpu: card || gpu,
                     card: self.st.cfg.bar.card.clone(),
                     celsius: card || gpu && self.st.cfg.bar.gpu == GpuShows::Temperature,
-                    clock: dash,
+                    clock: dash || detail == Some(Island::Cpu),
                     tops: self.lists(self.lists_in == 0),
-                    later: dash,
+                    later: dash || detail.is_some(),
                     windows: self.st.wins.iter().map(|w| w.pid).collect(),
                 };
                 // They are most of the work, so a game is spared some of it.
@@ -1847,6 +1857,8 @@ impl App {
                     Some(What::Widget(Island::Memory)) => Some(stats::By::Memory),
                     Some(What::Widget(Island::Cpu)) => Some(stats::By::Cpu),
                     Some(What::Widget(Island::Gpu)) => Some(stats::By::Gpu),
+                    Some(What::Widget(Island::Disk)) if self.st.meter_detailed => Some(stats::By::Disk),
+                    Some(What::Widget(Island::Network)) if self.st.meter_detailed => Some(stats::By::Network),
                     _ => None,
                 };
                 let st = &mut self.st;
@@ -1860,7 +1872,8 @@ impl App {
                     st.lists.insert(by, l);
                 }
                 let dash = self.dash_seen();
-                if dash {
+                let detail = self.meter_detail_open().is_some();
+                if dash || detail {
                     self.st.remember(Instant::now());
                 }
                 let st = &self.st;
@@ -3035,9 +3048,14 @@ impl App {
                 self.screen_time();
             }
             What::Widget(i) if i.meter() => {
+                self.st.meter_detailed = self.st.cfg.bar.meter_panel == smooth_core::config::MeterPanel::Details;
+                if self.st.meter_detailed && self.st.processor.is_empty() {
+                    self.st.processor = smooth_platform::clock::name();
+                }
                 if self.dash.is_none() {
                     self.st.top.clear();
                     self.st.lists.clear();
+                    self.st.past.clear();
                 }
                 self.lists_in = 0;
                 self.later(Tick::Stats, 0);

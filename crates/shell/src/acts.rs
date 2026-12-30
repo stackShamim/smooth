@@ -780,6 +780,15 @@ impl App {
                 self.open_dash(at.monitor);
             }
             Act::Dash(false) => self.close_dash(),
+            Act::MeterDetail => {
+                self.st.meter_detailed ^= true;
+                if self.st.meter_detailed && self.st.processor.is_empty() {
+                    self.st.processor = smooth_platform::clock::name();
+                }
+                self.lists_in = 0;
+                self.later(crate::app::Tick::Stats, 0);
+                self.dirty |= topic::STATS | topic::VIEW;
+            }
             Act::Quit => self.quit(),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();

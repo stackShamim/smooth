@@ -39,6 +39,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
             (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys).min(max))
         }
+        What::Widget(i) if i.meter() && st.meter_detailed => super::dash::detail_size(st, ctx, *i),
         What::Widget(i) => match i {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + (TOP + 1) as f32 * 38.0),
             Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + cores_height(st) + 34.0 + TOP as f32 * 38.0).min(max)),
@@ -69,11 +70,18 @@ pub(super) fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     ui.text(s, h, 15.0, 600, ui.c.text);
 }
 
-/// The same with ways to the Task Manager and the dashboard, for those who want to know more.
-fn meter_title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
+/// The same with ways to toggle details, open the dashboard, and open Task Manager.
+pub(super) fn meter_title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
+    let detailed = ui.st.meter_detailed;
     ui.icon_button(rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0), g::SPEED, tr("Task Manager"), Act::Url(smooth_platform::util::system("taskmgr.exe")));
     ui.icon_button(rect(a.right() - 56.0, a.y - 3.0, 30.0, 30.0), g::EXPAND, tr("Open the dashboard"), Act::Dash(true));
-    let mut t = rect(a.x, a.y, a.w - 62.0, a.h);
+    ui.icon_button(
+        rect(a.right() - 86.0, a.y - 3.0, 30.0, 30.0),
+        if detailed { g::SUMMARY } else { g::DETAILS },
+        if detailed { "Summary view" } else { "Detailed view" },
+        Act::MeterDetail,
+    );
+    let mut t = rect(a.x, a.y, a.w - 92.0, a.h);
     title(ui, &mut t, s, right);
     *a = rect(a.x, t.y, a.w, t.h);
 }
@@ -91,6 +99,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             return;
         }
         What::Widget(Island::Tray) => return super::quick::tray_panel(ui),
+        What::Widget(i) if i.meter() && st.meter_detailed => return super::dash::draw_detail(ui, *i),
         What::Widget(i) => *i,
         _ => return,
     };

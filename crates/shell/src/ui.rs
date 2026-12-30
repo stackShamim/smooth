@@ -36,6 +36,8 @@ pub mod g {
     pub const PIN: char = '\u{E718}';
     pub const UNPIN: char = '\u{E77A}';
     pub const EXPAND: char = '\u{E740}';
+    pub const DETAILS: char = '\u{E8FD}';
+    pub const SUMMARY: char = '\u{E9D2}';
     pub const CLOSE: char = '\u{E711}';
     pub const CHECK: char = '\u{E73E}';
     pub const RIGHT: char = '\u{E76C}';

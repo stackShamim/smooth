@@ -472,6 +472,8 @@ pub enum Act {
     RestartExplorer,
     /// Open the dashboard on this screen, or close it.
     Dash(bool),
+    /// Toggle between Summary and Details view inside an open meter panel.
+    MeterDetail,
     NoteNew,
     NoteSelect(String),
     NoteDelete(String),
@@ -825,6 +827,8 @@ pub struct State {
     pub past: VecDeque<Moment>,
     /// The name of the processor, once somebody has asked for it.
     pub processor: String,
+    /// Temporary toggle for the open meter panel (resets to `cfg.bar.meter_panel` on open).
+    pub meter_detailed: bool,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -1064,6 +1068,7 @@ impl State {
             lists: Default::default(),
             past: Default::default(),
             processor: String::new(),
+            meter_detailed: false,
             notes: vec![],
             notes_denied: false,
             unfolded: None,

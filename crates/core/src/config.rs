@@ -1063,6 +1063,8 @@ pub struct Ai {
     pub ask_codex: bool,
     /// Read what Orca writes down.
     pub orca: bool,
+    /// Read the limits the OpenCode app keeps on this PC.
+    pub opencode: bool,
     /// Files and https addresses with numbers of one's own.
     pub sources: Vec<String>,
     pub number: Number,
@@ -1317,6 +1319,7 @@ impl Default for Ai {
             ask_claude: false,
             ask_codex: false,
             orca: false,
+            opencode: true,
             sources: vec![],
             number: Number::Fullest,
             both: false,

@@ -839,8 +839,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 _ => (20.0, 3.0, 0.0),
             };
             let mut all: Vec<_> = on_bar(st).filter(|(p, w)| !w.is_empty() || p.balance.is_some()).map(|(p, w)| (Some(p), w)).collect();
+            let mut ring_names: Vec<&str> = Vec::new();
             if cfg.detail == Detail::Rings && !cfg.both {
                 let first: Vec<_> = all.iter().filter_map(|x| x.1.first().cloned()).take(3).collect();
+                ring_names = all.iter().filter(|x| !x.1.is_empty()).take(3).filter_map(|x| x.0.map(|p| p.name.as_str())).collect();
                 all.retain(|x| x.1.is_empty());
                 if !first.is_empty() {
                     all.insert(0, (None, first));
@@ -871,6 +873,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             super::marks::draw(ui.p, &p.maker, r.center(mark, mark), c.text);
                         }
                     });
+                }
+                // In the quiet styles the name sits next to its ring, so one can tell whose limit it is.
+                if quiet && ringed && !f.down {
+                    let names: Vec<&str> = if i == 0 && !ring_names.is_empty() { ring_names.clone() } else { p.map(|p| vec![p.name.as_str()]).unwrap_or_default() };
+                    if !names.is_empty() {
+                        f.step(7.0);
+                        f.text(&names.join(", "), 12.5, 400, c.dim);
+                    }
                 }
                 let Some(p) = p.filter(|_| !(quiet && ringed)) else { continue };
                 f.step(if ringed || marks { 7.0 } else { 0.0 });

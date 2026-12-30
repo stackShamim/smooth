@@ -563,6 +563,8 @@ pub struct Found {
     /// GitHub Copilot has been used on this PC, and OpenCode.
     pub copilot: bool,
     pub opencode: bool,
+    /// The OpenCode desktop app is on this PC and keeps its limits here.
+    pub opencode_limits: bool,
     /// What came of asking Claude Code and Codex.
     pub asked: [Outcome; 2],
 }
@@ -639,10 +641,30 @@ fn read_limits(cfg: &Ai) -> Option<(Vec<Plan>, Found)> {
         own: vec![],
         copilot: os::copilot::root().is_some(),
         opencode: os::opencode::database().is_some(),
+        opencode_limits: os::opencode::present(),
         asked: [Who::Claude, Who::Codex].map(|w| ask::known(w).1),
     };
     all.extend(t3);
     all.extend(orca.into_iter().flatten());
+    if cfg.opencode {
+        if let Some(d) = os::opencode::desktop() {
+            let now = os::util::now();
+            // Go usage comes from the server of the running app; the free models' limit from the app's own
+            // state, and when it is not in force, a guess from the requests of the last day in the server's log.
+            let mut plan = os::opencode::usage_limits(&d).as_deref().and_then(|t| usage::opencode_go(t, now));
+            let free = d.free.as_ref().and_then(|(state, at)| usage::opencode_free(state, *at, now)).or_else(|| {
+                let been = os::opencode::free_use(now).unwrap_or_default();
+                Some(usage::opencode_free_estimate(been.recent, been.last_day, now))
+            });
+            match (&mut plan, free) {
+                // A paid plan is shown whole; the free models are only worth a line while they are used up.
+                (Some(p), Some(f)) => p.windows.extend(f.windows.into_iter().filter(|w| w.used >= 99.5)),
+                (None, f) => plan = f,
+                _ => {}
+            }
+            all.extend(plan);
+        }
+    }
     for s in &cfg.sources {
         let own = match s.starts_with("https://") {
             true => usage::own(&fetched(s), s, os::util::now()),

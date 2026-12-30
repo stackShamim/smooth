@@ -44,7 +44,7 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 | `apps-recent-bt` | Zed/VS Code/RDP hover-expand recent + BT pairing | `wy122804912/smooth` (behind 0) | `aovkk02-spec`, `spankersq`, `t-aayu` | core | Planned |
 | `vertical-phonelink` | Phone Link HUD + 2-col upright tray + 80 ms hover | `sabinoprograma/smooth` (`d6c95e7`) | — | core | Ported — **Settings → Start and search → `Phone Link panel`** *(+ `Show all tray icons` on Islands)* |
 | `prod-obsidian-gcal` | Obsidian Quick Notes (+ 2-way Google Calendar queued) | `ahmedebaya/smooth` (`cd7840a`, Quick Notes) | `Dago0025`, `MMETehrani` | `feat-google-sync` | Partial (Notes Ported) — **Settings → `Notes`** *(own sidebar page!)* |
-| `mac-minimize-badge` | Minimize-to-icon animation + red unread badge counts | `by-sonic/smooth-ru` (behind 0, 34★) | `Zaboon`, `iamhalis`, `ThanhThien-coder`, `igonigonzalez` | core | Planned |
+| `mac-minimize-badge` | Minimize-to-icon animation + red unread badge counts | `by-sonic/smooth-ru` (`90d483a`, 34★) | `Zaboon`, `iamhalis`, `ThanhThien-coder`, `igonigonzalez` | core | Upstreamed (already in `0.7.1`: dedicated `HSHELL_GETMINRECT` thread in `win.rs` + `Badge::Number` in `ui.rs`) |
 | `time-alarms-shutdown` | Alarms, reminders, shutdown timer, cover colors | `basarersek/smooth` (behind 0, 7★) | — | core | Planned |
 | `search-spotlight` | Centered Spotlight launcher (40% work area) | `Aluokaking/smooth` (behind 0) | `IcekingJason/Velour` | core | Planned |
 

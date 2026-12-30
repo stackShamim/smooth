@@ -10,7 +10,7 @@ const MARK: &[u8] = b"Smooth sealed 1\n";
 
 /// Not in a folder somebody chose: that may be on a stick, and another computer does not have the key.
 pub fn seal(plain: Vec<u8>) -> Vec<u8> {
-    let sealed = std::env::var_os("SMOOTH_HOME").is_none().then(|| crypt(&plain, true)).flatten();
+    let sealed = std::env::var_os("STACKED_HOME").is_none().then(|| crypt(&plain, true)).flatten();
     sealed.map_or(plain, |s| [MARK, &s].concat())
 }
 /// An error if it was sealed by another user, or on another computer.

@@ -29,6 +29,7 @@ pub mod night;
 pub mod notify;
 pub mod ocr;
 pub mod opencode;
+pub mod peripherals;
 pub mod pipe;
 pub mod place;
 pub mod power;

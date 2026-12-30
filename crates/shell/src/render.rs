@@ -412,6 +412,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Quick(Quick::Wifi)
         }
         "bluetooth" => What::Quick(Quick::Bluetooth),
+        "bluetooth-off" => views::peripherals::without_bluetooth(st),
         "bluetooth-asked" => {
             st.net.asked = [(1, false, false), (2, true, false), (3, true, true)].map(|(n, connect, failed)| os::net::Asked { device: n, connect, failed }).into();
             What::Quick(Quick::Bluetooth)
@@ -1087,6 +1088,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         ],
         ..Default::default()
     };
+    st.peripherals = smooth_core::peripherals::demo();
     let layout = |id, language: &str, region: &str, name: &str| smooth_core::keyboard::Layout { id, language: language.into(), region: region.into(), name: name.into(), ..Default::default() };
     st.keyboard.layouts = vec![layout(1, "en", "US", "English"), layout(2, "pl", "PL", "Polish")];
     smooth_core::keyboard::label(&mut st.keyboard.layouts);

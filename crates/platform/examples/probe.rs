@@ -83,6 +83,16 @@ fn main() {
                 let _ = tx.send(net::Cmd::WatchDevices(true));
                 wait(3000);
             }
+            // The ones that Windows does not know. A controller that says 1 has a cable, or a receiver without manners.
+            "batteries" => {
+                peripherals::look(&mut Default::default()).iter().for_each(|r| println!("  {r:?}"));
+                println!("  in {:?}", t.elapsed());
+                let tx = peripherals::start(show("batteries"));
+                let _ = tx.send(peripherals::Cmd::Watch(true));
+                // Enough for a mouse that has to wake up first.
+                wait(8000);
+                peripherals::pads().iter().enumerate().for_each(|(n, p)| println!("  controller {}: {p:?}", n + 1));
+            }
             "power" => {
                 println!("{:?} {:?}", power::battery(), power::mode());
                 println!("{:?}", power::plans());

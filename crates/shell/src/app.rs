@@ -227,6 +227,7 @@ pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
+    pub peripherals: Sender<os::peripherals::Cmd>,
     /// While something needs them.
     pub notes: Option<Sender<notify::Cmd>>,
     /// The same for the numbers on the icons.
@@ -459,6 +460,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net), link.post(|()| Msg::Device)),
+            peripherals: os::peripherals::start(link.post(Msg::Peripherals)),
             notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
             badges: st.cfg.bar.badges.then(|| badges::start(link.post(Msg::Numbers))),
             keyboard: None,
@@ -1395,6 +1397,7 @@ impl App {
         } else {
             self.cancel(Tick::Devices);
         }
+        let _ = self.to.peripherals.send(os::peripherals::Cmd::Watch(self.waiting(Tick::Devices)));
     }
     /// See what is plugged in, if anybody wants to know.
     fn look_for_drives(&self) {
@@ -1641,6 +1644,10 @@ impl App {
                     st.net = n;
                     self.dirty |= topic::NET;
                 }
+            }
+            Msg::Peripherals(v) => {
+                st.peripherals = v;
+                self.dirty |= topic::NET;
             }
             Msg::Screens(v) => {
                 if !matches!(&self.grab, crate::input::Grab::Slide(Slide::Brightness(_), ..)) {

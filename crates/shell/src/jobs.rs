@@ -57,6 +57,7 @@ pub enum Msg {
     /// A key has changed the brightness, or could do no more.
     Brightness(u8),
     Net(os::net::Net),
+    Peripherals(Vec<os::peripherals::Reading>),
     /// A Bluetooth device has connected or left.
     Device,
     Screens(Vec<os::power::Screen>),

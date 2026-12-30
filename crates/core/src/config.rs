@@ -874,6 +874,8 @@ pub struct Status {
     pub battery_percent: Percentage,
     /// A ring for the battery of each Bluetooth device that is connected.
     pub devices: bool,
+    /// The number beside each of these rings.
+    pub device_percent: bool,
     pub keyboard: Shows,
     /// The pill names the new language when it changes.
     pub keyboard_pill: bool,
@@ -1235,6 +1237,7 @@ impl Default for Status {
             hidden: vec![],
             battery_percent: Percentage::Always,
             devices: false,
+            device_percent: true,
             keyboard: Shows::Auto,
             keyboard_pill: true,
         }

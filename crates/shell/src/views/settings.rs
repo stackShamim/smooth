@@ -2,6 +2,8 @@
 use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::ask::{Outcome, Who};
+mod batteries;
+
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
@@ -399,6 +401,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.hidden",
             "status.battery_percent",
             "status.devices",
+            "status.device_percent",
             "status.keyboard",
             "status.keyboard_pill",
             "pill.at_rest",
@@ -856,9 +859,7 @@ fn islands(l: &mut List) {
             );
         }
     }
-    if st.net.bluetooth.is_some() {
-        l.toggle(tr("Batteries of devices"), tr("A small ring for each one that is connected over Bluetooth"), cfg.status.devices, |c| c.status.devices ^= true);
-    }
+    batteries::show(l);
     if !super::bar::opens_quick(st) {
         l.note(tr("Right-click the bar to open the quick settings."));
     }

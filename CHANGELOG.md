@@ -3,6 +3,35 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0-beta.1
+
+First public beta of **Stacked** (fork of Smooth `0.7.1`) with side-by-side identity (`stacked.exe`, `stackedctl.exe`, `STACKED_HOME`).
+
+### New
+
+- **Full-screen hardware dashboard & portrait Details panels:** Click the Expand icon in any meter panel (`Processor`, `Graphics card`, `Memory`, `Disks`, `Network`) or search for `Dashboard` to view 5-minute curves, per-core dual-thread loads, live GHz clock, GPU VRAM/temperature/fan/power, stacked memory bar, and per-program disk and network I/O. Toggle **Summary / Details** directly in any meter panel header, set the default under **Settings → Islands → Meter panel**, and show or hide the Task Manager button via **Task Manager button**.
+- **Unified floating notifications:** One consistent pill component across `TopCenter` and all four corners, with stacked depth scaling (up to 3), glowing countdown ring toggle, inline dismiss `×` button, live preview on tap, and four animation presets (**Spring**, **Drop**, **Slide**, **Pop**) under **Settings → Notifications → Animation**. Respects global corner radius and reduced motion settings.
+- **Alarms & shutdown timer:** Add recurring alarms (with ring and snooze support) and schedule shut down, restart, or sleep timers under **Settings → Islands → Alarms / Shut down timer** (off by default).
+- **Devices batteries:** Monitor wireless Logitech HID++ mouse/keyboard/headset and controller batteries directly on the bar via **Settings → Islands → Batteries of devices**.
+- **Obsidian Quick Notes:** Browse, edit, and create Quick Notes from the Home panel and Settings → **Notes**.
+- **AI limits:** Added **OpenCode** and **Antigravity** CLI auto-poll limits alongside existing providers with provider logos.
+- **`stackedctl` CLI:** Control focus timers, ordinary timers, to-dos, Do Not Disturb, and pill messages from scripts or agents (`stackedctl --help`).
+- **Start, Search & Bar:** Everything advanced sorting, Phone Link HUD panel toggle, Zed / VS Code / RDP recent projects in native jump lists, multi-window bar marks, and desktop drag polish.
+
+### Fixed
+
+- Prevented narrow (e.g. `1080px` portrait) bars from clipping the right clock when crowded by letting non-fixed islands yield cleanly before overflowing.
+- Added breathing room between expanded Home panels and the right clock edge.
+- Wired alarm snooze (`Act::Snooze`) for ringing alarms and removed dead legacy notification card code.
+- Fixed stacked notification alignment so scaled cards stay flush to their anchored screen corner/edge.
+
+### Assets
+
+- `stacked.exe` — Windows x64 shell
+- `stackedctl.exe` — Windows x64 companion CLI
+- `stacked-arm64.exe` — Windows ARM64 shell *(best-effort CI build)*
+- `SHA256SUMS.txt` — SHA-256 checksums for verification
+
 ## 0.7.1
 
 ### Fixed

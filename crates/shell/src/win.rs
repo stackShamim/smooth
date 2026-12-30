@@ -548,6 +548,31 @@ fn let_click_take_front(h: HWND) {
         unsafe { SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) ^ WS_EX_NOACTIVATE.0 as i32) };
     }
 }
+/// A window like any other, except that it never takes the keyboard and is in no list of windows.
+pub fn plain(x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
+    unsafe {
+        let hi = GetModuleHandleW(None)?;
+        let h = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, CLASS, &HSTRING::from(smooth_core::APP), WS_POPUP, x, y, w, h, None, None, Some(hi.into()), None)?;
+        use windows::Win32::Graphics::Dwm::*;
+        let _ = SetPropW(h, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
+        let _ = DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1) as *const _ as _, 4);
+        Ok(id(h))
+    }
+}
+/// Bring a window that is not always on top before the others, without giving it the keyboard. Windows allows that only by this detour.
+pub fn to_front(h: isize) {
+    unsafe {
+        for after in [HWND_TOPMOST, HWND_NOTOPMOST] {
+            let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+    }
+}
+/// The window right above this one that can be seen. None if only those are above it that are always on top.
+pub fn above(h: isize) -> Option<isize> {
+    let next = |h: HWND| unsafe { GetWindow(h, GW_HWNDPREV) }.ok();
+    let seen = std::iter::successors(next(hwnd(h)), |h| next(*h)).find(|h| unsafe { IsWindowVisible(*h) }.as_bool())?;
+    (unsafe { GetWindowLongPtrW(seen, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 == 0).then(|| id(seen))
+}
 /// Move and resize a window without activating or redrawing it.
 pub fn place(h: isize, x: i32, y: i32, w: i32, h_px: i32) {
     unsafe {

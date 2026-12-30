@@ -2,6 +2,7 @@
 pub mod alarms;
 pub mod bar;
 pub mod clips;
+pub mod dash;
 pub mod home;
 pub mod island;
 pub mod marks;
@@ -87,7 +88,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Note | What::NotifIsland(_) => tr("Notifications").into(),
-        What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
+        What::Island(i) | What::Widget(i) | What::Dash(i) => settings::island_name(*i).into(),
     }
 }
 
@@ -116,6 +117,7 @@ pub fn topics(w: &What) -> u32 {
         What::Widget(I::Notes) => LISTS | EDIT | VIEW | ICONS,
         What::Island(I::Alarms | I::Shutdown) | What::Widget(I::Alarms | I::Shutdown) => TIMER | LISTS | CLOCK | EDIT | VIEW,
         What::Widget(_) => VIEW,
+        What::Dash(_) => STATS | ICONS,
         What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Player => MEDIA | SOUND | ICONS | VIEW,
         What::Start | What::StartFolder(_) => SEARCH | ICONS | APPS | EDIT | VIEW,
@@ -213,6 +215,11 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
+        // Its place comes from the screen; this is for pictures of it.
+        What::Dash(i) => dash::PARTS.iter().position(|p| p == i).map_or((0.0, 0.0), |n| {
+            let r = smooth_core::dash::arrange(1888.0, 1118.0, false)[n];
+            (r.w, r.h)
+        }),
         What::Home => home::size(st, ctx),
         What::Player => home::player_size(st),
         What::Calendar => home::month_size(st, ctx),
@@ -255,7 +262,7 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
         What::NotifIsland(_) if st.floating_card() == Some(smooth_core::config::Corner::TopCenter) => (h / 2.0 - 1.0).max(0.0),
-        What::NotifIsland(_) | What::Widget(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note => 24.0,
+        What::NotifIsland(_) | What::Widget(_) | What::Dash(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note => 24.0,
         _ => 28.0,
     };
     round * st.cfg.look.corners / 100.0
@@ -264,6 +271,7 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
+        What::Dash(i) => dash::draw(ui, *i),
         What::Home => home::draw(ui),
         What::Player => home::draw_player(ui),
         What::Calendar => home::month(ui),

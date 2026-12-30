@@ -2,6 +2,7 @@
 use crate::painter::{Painter, Shared};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use windows::core::*;
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
@@ -24,17 +25,31 @@ pub struct Gfx {
     surfaces: CompositionGraphicsDevice,
     pub shared: Rc<Shared>,
     /// Bumped when the graphics device is replaced; every surface must be painted again.
+    /// No two devices have the same number, not even at different times: pictures remember by it where they are.
     generation: Cell<u64>,
+    /// Painted by the graphics card.
+    card: bool,
+}
+
+fn next_generation() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Relaxed) + 1
 }
 
 /// Painting happens on the processor: a page is a few milliseconds of work, once, and every
 /// movement after that belongs to the system compositor. A device on the graphics card paints no
 /// faster and costs some 80 MB of driver memory, a dozen threads, and on laptops an awake card.
-fn d3d_device() -> Result<ID3D11Device> {
+///
+/// `card`: for pictures so large, and painted so often, that all of this is the smaller price.
+fn d3d_device(card: bool) -> Result<ID3D11Device> {
     unsafe {
         let mut dev = None;
         let mut last = Error::empty();
-        for kind in [D3D_DRIVER_TYPE_WARP, D3D_DRIVER_TYPE_HARDWARE] {
+        let mut kinds = [D3D_DRIVER_TYPE_WARP, D3D_DRIVER_TYPE_HARDWARE];
+        if card {
+            kinds.reverse();
+        }
+        for kind in kinds {
             match D3D11CreateDevice(None, kind, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut dev), None, None) {
                 Ok(()) => break,
                 Err(e) => last = e,
@@ -50,10 +65,20 @@ impl Gfx {
         unsafe {
             let compositor = Compositor::new()?;
             let factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-            let d3d = d3d_device()?;
+            let shared = Rc::new(Shared::new(&factory)?);
+            Self::on(compositor, factory, shared, false)
+        }
+    }
+    /// Another device for the same desktop, which paints on the graphics card. It is gone with the last thing painted by it.
+    pub fn on_card(&self) -> Result<Rc<Gfx>> {
+        Self::on(self.compositor.clone(), self.factory.clone(), self.shared.clone(), true)
+    }
+    fn on(compositor: Compositor, factory: ID2D1Factory1, shared: Rc<Shared>, card: bool) -> Result<Rc<Gfx>> {
+        unsafe {
+            let d3d = d3d_device(card)?;
             let device = factory.CreateDevice(&d3d.cast::<IDXGIDevice>()?)?;
             let surfaces = compositor.cast::<ICompositorInterop>()?.CreateGraphicsDevice(&device)?;
-            Ok(Rc::new(Gfx { compositor, shared: Rc::new(Shared::new(&factory)?), factory, device: RefCell::new(device), d3d: RefCell::new(d3d), surfaces, generation: Cell::new(1) }))
+            Ok(Rc::new(Gfx { compositor, shared, factory, device: RefCell::new(device), d3d: RefCell::new(d3d), surfaces, generation: Cell::new(next_generation()), card }))
         }
     }
     /// Only what is needed to measure text.
@@ -70,7 +95,7 @@ impl Gfx {
                 return false;
             }
             let made = (|| -> Result<()> {
-                let d3d = d3d_device()?;
+                let d3d = d3d_device(self.card)?;
                 let device = self.factory.CreateDevice(&d3d.cast::<IDXGIDevice>()?)?;
                 self.surfaces.cast::<ICompositionGraphicsDeviceInterop>()?.SetRenderingDevice(&device)?;
                 *self.d3d.borrow_mut() = d3d;
@@ -78,7 +103,7 @@ impl Gfx {
                 Ok(())
             })();
             if made.is_ok() {
-                self.generation.set(self.generation.get() + 1);
+                self.generation.set(next_generation());
             }
             made.is_ok()
         }

@@ -589,6 +589,11 @@ impl<'a> Painter<'a> {
         let step = a.w / (values.len() - 1) as f32;
         let p = |i: usize| (self.at_x(a.x + i as f32 * step), a.bottom() - values[i].clamp(0.0, 1.0) * a.h);
         let curve = |s: &ID2D1GeometrySink| unsafe {
+            if step < 3.0 {
+                // So close together nobody sees a bend, and straight lines are far less work.
+                s.AddLines(&(1..values.len()).map(|i| v2(p(i).0, p(i).1)).collect::<Vec<_>>());
+                return;
+            }
             for i in 1..values.len() {
                 let (p0, p1) = (p(i - 1), p(i));
                 let mx = (p0.0 + p1.0) / 2.0;
@@ -760,20 +765,12 @@ impl<'a> Painter<'a> {
         let (to, mode) = if b.w <= 32 && b.h <= 32 && self.scale > 0.0 {
             let target_w = b.w as f32 * k * self.scale;
             let target_h = b.h as f32 * k * self.scale;
-            let (pw, ph) = if (target_w - b.w as f32).abs() <= 3.5 && (target_h - b.h as f32).abs() <= 3.5 {
-                (b.w as f32, b.h as f32)
-            } else {
-                (target_w.round().max(1.0), target_h.round().max(1.0))
-            };
+            let (pw, ph) = if (target_w - b.w as f32).abs() <= 3.5 && (target_h - b.h as f32).abs() <= 3.5 { (b.w as f32, b.h as f32) } else { (target_w.round().max(1.0), target_h.round().max(1.0)) };
             let cx = (at.cx() * self.scale).round();
             let cy = (at.cy() * self.scale).round();
             let x = (cx - pw / 2.0).round() / self.scale;
             let y = (cy - ph / 2.0).round() / self.scale;
-            let m = if (pw - b.w as f32).abs() < 0.5 && (ph - b.h as f32).abs() < 0.5 {
-                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
-            } else {
-                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
-            };
+            let m = if (pw - b.w as f32).abs() < 0.5 && (ph - b.h as f32).abs() < 0.5 { D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR } else { D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC };
             (r(rect(x, y, pw / self.scale, ph / self.scale)), m)
         } else {
             (r(at.center(b.w as f32 * k, b.h as f32 * k)), D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC)

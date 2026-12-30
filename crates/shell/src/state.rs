@@ -48,6 +48,8 @@ pub enum What {
     Switcher,
     Quick(Quick),
     Widget(Island),
+    /// A part of the dashboard.
+    Dash(Island),
     Weather,
     /// The windows of one app.
     Windows(String),
@@ -468,6 +470,8 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    /// Open the dashboard on this screen, or close it.
+    Dash(bool),
     NoteNew,
     NoteSelect(String),
     NoteDelete(String),
@@ -710,6 +714,14 @@ impl TrayDrag {
     }
 }
 
+/// Everything the dashboard draws curves of, at one time.
+pub struct Moment {
+    pub at: Instant,
+    pub stats: os::stats::Stats,
+}
+/// How many of them are kept: one a second, so five minutes.
+pub const MOMENTS: usize = 300;
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -807,6 +819,12 @@ pub struct State {
     pub adapters: Vec<os::stats::Adapter>,
     pub top: Vec<os::stats::Process>,
     pub top_colours: smooth_core::parts::Colours,
+    /// The programs that take the most of each resource, for the dashboard.
+    pub lists: HashMap<os::stats::By, Vec<os::stats::Process>>,
+    /// The last minutes, while the dashboard is open.
+    pub past: VecDeque<Moment>,
+    /// The name of the processor, once somebody has asked for it.
+    pub processor: String,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -1043,6 +1061,9 @@ impl State {
             adapters: vec![],
             top: vec![],
             top_colours: Default::default(),
+            lists: Default::default(),
+            past: Default::default(),
+            processor: String::new(),
             notes: vec![],
             notes_denied: false,
             unfolded: None,
@@ -1283,6 +1304,16 @@ impl State {
     pub fn newest(&self) -> usize {
         let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
         self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
+    }
+    /// One more moment for the dashboard. After a pause the curves begin anew, as they have one point for each second.
+    pub fn remember(&mut self, now: Instant) {
+        if self.past.back().is_some_and(|m| now.saturating_duration_since(m.at) > Duration::from_secs(5)) {
+            self.past.clear();
+        }
+        self.past.push_back(Moment { at: now, stats: self.stats.clone() });
+        while self.past.len() > MOMENTS {
+            self.past.pop_front();
+        }
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {

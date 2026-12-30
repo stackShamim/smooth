@@ -350,6 +350,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "general.second_calendar",
             "general.replace_taskbar",
             "games.step_aside",
+            "dashboard.again",
             "tools.task_manager",
             "tools.file_manager",
             "tools.settings",
@@ -564,6 +565,7 @@ fn general(l: &mut List) {
     l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
     l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
     l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+    l.toggle(tr("Open the dashboard again"), tr("At the next start, where it was, unless you closed it"), cfg.dashboard.again, |c| c.dashboard.again ^= true);
     stand_ins(l);
 }
 
@@ -1553,6 +1555,8 @@ mod tests {
             "general.name",
             "general.welcomed",
             "games.exes",
+            "dashboard.open",
+            "dashboard.screen",
             "bar.pins",
             "bar.start_pins",
             "bar.hidden_apps",

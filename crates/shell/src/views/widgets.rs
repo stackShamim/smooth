@@ -14,7 +14,7 @@ use smooth_platform::media::{Button, Cmd, Player};
 use smooth_platform::stats::{By, Gpu};
 use smooth_platform::wins::Win;
 
-const PAD: f32 = 18.0;
+pub const PAD: f32 = 18.0;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
 /// One window among those of an app.
@@ -69,10 +69,11 @@ pub(super) fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     ui.text(s, h, 15.0, 600, ui.c.text);
 }
 
-/// The same with a way to the Task Manager, for those who want to know more.
+/// The same with ways to the Task Manager and the dashboard, for those who want to know more.
 fn meter_title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     ui.icon_button(rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0), g::SPEED, tr("Task Manager"), Act::Url(smooth_platform::util::system("taskmgr.exe")));
-    let mut t = rect(a.x, a.y, a.w - 34.0, a.h);
+    ui.icon_button(rect(a.right() - 56.0, a.y - 3.0, 30.0, 30.0), g::EXPAND, tr("Open the dashboard"), Act::Dash(true));
+    let mut t = rect(a.x, a.y, a.w - 62.0, a.h);
     title(ui, &mut t, s, right);
     *a = rect(a.x, t.y, a.w, t.h);
 }
@@ -232,7 +233,7 @@ fn card(ui: &mut Ui, r: Rect, g: &Gpu) {
     ui.text(tr("Video memory"), t, 12.0, 400, c.dim);
     level(ui, rect(q.x, q.y + 5.0, q.w, 7.0), part(g.used, g.total));
 }
-fn level(ui: &Ui, r: Rect, v: f32) {
+pub(super) fn level(ui: &Ui, r: Rect, v: f32) {
     ui.p.fill(r, r.h / 2.0, ui.c.track);
     ui.p.fill(rect(r.x, r.y, (r.w * v.min(1.0)).max(r.h), r.h), r.h / 2.0, load_color(&ui.c, v));
 }
@@ -246,7 +247,7 @@ fn lately(ui: &mut Ui, a: &mut Rect, load: f32, loads: &std::collections::VecDeq
     curve(ui, r, loads, 60, 2.0);
 }
 /// The colour of a program in the picture of the memory.
-fn part_color(st: &State, c: &Palette, exe: &str) -> Color {
+pub(super) fn part_color(st: &State, c: &Palette, exe: &str) -> Color {
     let (colours, other) = c.parts();
     st.top_colours.of(exe).and_then(|n| colours.get(n).copied()).unwrap_or(other)
 }
@@ -362,6 +363,8 @@ fn top(ui: &mut Ui, mut a: Rect, by: By) {
         By::Memory => tr("Takes the most memory"),
         By::Cpu => tr("Works the hardest"),
         By::Gpu => tr("Uses it the most"),
+        By::Disk => "Reads and writes the most",
+        By::Network => "Moves the most data",
     };
     ui.text(head, a.cut_top(28.0), 12.5, 600, c.dim);
     a.cut_top(6.0);
@@ -380,6 +383,8 @@ fn top(ui: &mut Ui, mut a: Rect, by: By) {
             By::Memory => bytes(p.memory),
             By::Cpu => share(p.cpu),
             By::Gpu => share(p.gpu),
+            By::Disk => speed(&st.cfg.bar, (p.read + p.written) as f64),
+            By::Network => speed(&st.cfg.bar, p.traffic as f64),
         };
         if let Some(act) = act {
             let s = ui.spot(all, &name, 11.0, act.clone());

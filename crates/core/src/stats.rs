@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 
 /// A process. Its number alone may soon belong to another one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Instance {
     pub pid: u32,
     /// When it was started; 0 if nobody knows.
@@ -16,25 +16,36 @@ pub struct Process {
     pub cpu: f32,
     pub memory: u64,
     pub gpu: f32,
+    /// Bytes per second: from and to files, and over the network both ways together.
+    pub read: f32,
+    pub written: f32,
+    pub traffic: f32,
     /// Its own processes come before those of its helpers.
     pub all: Vec<Instance>,
     /// One of them has a window.
     pub window: bool,
 }
 /// What programs can take a lot of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum By {
     Memory,
     Cpu,
     Gpu,
+    Network,
+    Disk,
 }
-#[derive(Debug, PartialEq)]
+/// Bytes per second. Less would be shown as nothing.
+const LEAST: f32 = 512.0;
+#[derive(Debug, Default, PartialEq)]
 pub struct Sample {
     pub id: Instance,
     pub parent: u32,
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
+    pub read: f32,
+    pub written: f32,
+    pub traffic: f32,
 }
 
 /// One process in the list Windows makes of all of them.
@@ -47,19 +58,25 @@ pub struct Entry {
     pub memory: u64,
     /// Processor time so far, in units of 100 ns.
     pub used: u64,
+    /// Bytes so far, also those that came from the cache or went to another program.
+    pub read: u64,
+    pub written: u64,
+}
+fn number(b: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(b.get(at..at.checked_add(8)?)?.try_into().ok()?))
 }
 /// The answer of `NtQuerySystemInformation` for the processes (64 bits). `base`: where it was in memory, for the names
 /// are given as addresses in it.
 pub fn entries(b: &[u8], base: usize) -> Vec<Entry> {
-    fn number(b: &[u8], at: usize) -> Option<u64> {
-        Some(u64::from_le_bytes(b.get(at..at.checked_add(8)?)?.try_into().ok()?))
-    }
     let one = |e: &[u8]| {
         let at = (number(e, 64)? as usize).checked_sub(base);
         let text = at.and_then(|at| b.get(at..at + (number(e, 56)? & 0xFFFF) as usize)).unwrap_or(&[]);
         let name = String::from_utf16_lossy(&text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>());
         let id = Instance { pid: number(e, 80)? as u32, started: number(e, 32)? };
-        Some((number(e, 0)? as u32 as usize, Entry { id, parent: number(e, 88)? as u32, name, memory: number(e, 8)?, used: number(e, 40)? + number(e, 48)? }))
+        Some((
+            number(e, 0)? as u32 as usize,
+            Entry { id, parent: number(e, 88)? as u32, name, memory: number(e, 8)?, used: number(e, 40)? + number(e, 48)?, read: number(e, 232)?, written: number(e, 240)? },
+        ))
     };
     let (mut out, mut at) = (vec![], 0);
     while let Some((next, e)) = b.get(at..).and_then(one) {
@@ -124,6 +141,9 @@ pub fn top(samples: &[Sample], windows: &HashSet<u32>, n: usize, by: By, gpu: im
         let app = apps.entry(own.exe.to_lowercase()).or_insert_with(|| Process { exe: own.exe.clone(), ..Default::default() });
         app.cpu += s.cpu;
         app.memory += s.memory;
+        app.read += s.read;
+        app.written += s.written;
+        app.traffic += s.traffic;
         app.window |= windows.contains(&s.id.pid);
         let at = if own.id == s.id { 0 } else { app.all.len() };
         app.all.insert(at, s.id);
@@ -133,11 +153,19 @@ pub fn top(samples: &[Sample], windows: &HashSet<u32>, n: usize, by: By, gpu: im
         out.iter_mut().for_each(|p| p.gpu = gpu(&p.all));
         out.retain(|p| p.gpu > 0.0);
     }
+    let files = |p: &Process| p.read + p.written;
+    match by {
+        By::Network => out.retain(|p| p.traffic >= LEAST),
+        By::Disk => out.retain(|p| files(p) >= LEAST),
+        _ => {}
+    }
     out.sort_by(|a, b| {
         let first = match by {
             By::Memory => std::cmp::Ordering::Equal,
             By::Cpu => b.cpu.total_cmp(&a.cpu),
             By::Gpu => b.gpu.total_cmp(&a.gpu),
+            By::Network => b.traffic.total_cmp(&a.traffic),
+            By::Disk => files(b).total_cmp(&files(a)),
         };
         first.then(b.memory.cmp(&a.memory)).then_with(|| a.exe.cmp(&b.exe))
     });
@@ -158,7 +186,7 @@ pub fn may_end(p: &Process, windows: &str, own: &str) -> bool {
 mod tests {
     use super::*;
     fn sample(pid: u32, parent: u32, exe: &str, cpu: f32, memory: u64) -> Sample {
-        Sample { id: Instance { pid, started: pid as u64 }, parent, exe: exe.into(), cpu, memory }
+        Sample { id: Instance { pid, started: pid as u64 }, parent, exe: exe.into(), cpu, memory, ..Default::default() }
     }
     /// Names, loads and memory of the programs, the hungriest first.
     fn list<const N: usize>(all: [Sample; N], windows: &[u32]) -> Vec<(String, f32, u64)> {
@@ -214,6 +242,15 @@ mod tests {
         assert_eq!(a.all.iter().map(|i| i.pid).collect::<Vec<_>>(), [10, 20]);
     }
     #[test]
+    fn what_helpers_move_counts_to_the_app() {
+        let mut all = [sample(10, 1, "a.exe", 0.0, 1), sample(20, 10, "helper.exe", 0.0, 1), sample(30, 1, "b.exe", 0.0, 9), sample(40, 1, "c.exe", 0.0, 5)];
+        (all[0].read, all[1].written, all[1].traffic) = (400.0, 200.0, 5000.0);
+        (all[2].read, all[2].traffic, all[3].traffic) = (9000.0, 6000.0, 100.0);
+        let list = |by| top(&all, &HashSet::new(), 9, by, |_| 0.0);
+        assert_eq!(list(By::Disk).iter().map(|p| (p.exe.as_str(), p.read, p.written)).collect::<Vec<_>>(), [("b.exe", 9000.0, 0.0), ("a.exe", 400.0, 200.0)]);
+        assert_eq!(list(By::Network).iter().map(|p| (p.exe.as_str(), p.traffic)).collect::<Vec<_>>(), [("b.exe", 6000.0), ("a.exe", 5000.0)], "not those that hardly do");
+    }
+    #[test]
     fn nothing_windows_or_the_bar_need_can_be_ended() {
         let may = |exe: &str, window| may_end(&Process { exe: exe.into(), window, ..Default::default() }, r"C:\Windows", r"D:\Smooth\smooth.exe");
         assert!(may(r"C:\Programs\Editor.exe", false) && may(r"c:\windows\System32\mspaint.exe", true));
@@ -227,18 +264,20 @@ mod tests {
     #[test]
     fn the_list_of_windows_is_read() {
         const BASE: usize = 0x10_0000;
-        let mut b = vec![0u8; 320];
-        for (at, next, pid, text) in [(0usize, 160u32, 4u64, ""), (160, 0, 77, "ąb.exe")] {
+        let mut b = vec![0u8; 512];
+        for (at, next, pid, text) in [(0usize, 256u32, 4u64, ""), (256, 0, 77, "ąb.exe")] {
             let text: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
             b[at..at + 4].copy_from_slice(&next.to_le_bytes());
-            for (k, v) in [(8, pid * 1000), (32, 5), (40, 20), (48, 30), (56, 0xFF_0000 | text.len() as u64), (64, if pid == 4 { 0 } else { BASE + at + 100 } as u64), (80, pid), (88, 3)] {
+            for (k, v) in
+                [(8, pid * 1000), (32, 5), (40, 20), (48, 30), (56, 0xFF_0000 | text.len() as u64), (64, if pid == 4 { 0 } else { BASE + at + 100 } as u64), (80, pid), (88, 3), (232, 7), (240, 8)]
+            {
                 b[at + k..at + k + 8].copy_from_slice(&v.to_le_bytes());
             }
             b[at + 100..at + 100 + text.len()].copy_from_slice(&text);
         }
-        let entry = |pid, name: &str| Entry { id: Instance { pid, started: 5 }, parent: 3, name: name.into(), memory: pid as u64 * 1000, used: 50 };
+        let entry = |pid, name: &str| Entry { id: Instance { pid, started: 5 }, parent: 3, name: name.into(), memory: pid as u64 * 1000, used: 50, read: 7, written: 8 };
         assert_eq!(entries(&b, BASE), [entry(4, ""), entry(77, "ąb.exe")]);
-        assert_eq!(entries(&b[..200], BASE), [entry(4, "")]);
+        assert_eq!(entries(&b[..300], BASE), [entry(4, "")]);
         assert_eq!(entries(&b, 7)[1].name, "", "an address from elsewhere is not followed");
         assert_eq!(entries(&[], 0), []);
     }

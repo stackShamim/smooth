@@ -23,8 +23,18 @@ pub struct Gpu {
     pub load: f32,
     pub used: u64,
     pub total: u64,
-    /// Not every one tells it.
     pub celsius: Option<f32>,
+    /// Turns per minute.
+    pub fan: Option<u32>,
+    /// The part of the power it may draw.
+    pub power: Option<f32>,
+}
+/// What only the driver of a card knows. Not every one tells all of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Inside {
+    celsius: Option<f32>,
+    fan: Option<u32>,
+    power: Option<f32>,
 }
 
 struct Card {
@@ -55,7 +65,7 @@ fn cards() -> Vec<(u64, Card)> {
             .collect()
     }
 }
-fn celsius(id: u64) -> Option<f32> {
+fn inside(id: u64) -> Option<Inside> {
     unsafe {
         let mut card = D3DKMT_OPENADAPTERFROMLUID { AdapterLuid: luid(id), ..Default::default() };
         D3DKMTOpenAdapterFromLuid(&mut card).ok().ok()?;
@@ -68,8 +78,9 @@ fn celsius(id: u64) -> Option<f32> {
         };
         let done = D3DKMTQueryAdapterInfo(&mut ask).is_ok();
         let _ = D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: card.hAdapter });
-        // Tenths of a degree. A driver that does not know says 0.
-        (done && (1..1500).contains(&p.Temperature)).then_some(p.Temperature as f32 / 10.0)
+        let (heat, fan, power) = (p.Temperature, p.FanRPM, p.Power);
+        // Tenths of a degree, and of a percent. A driver that does not know says 0.
+        done.then(|| Inside { celsius: (1..1500).contains(&heat).then_some(heat as f32 / 10.0), fan: (fan > 0).then_some(fan), power: (power > 0).then_some(power as f32 / 1000.0) })
     }
 }
 
@@ -120,7 +131,8 @@ impl Cards {
         all.into_iter()
             .map(|(id, c, (_, own, shared), load)| {
                 let (used, total) = if c.dedicated >= OWN { (*own, c.dedicated) } else { (own + shared, c.dedicated + c.shared) };
-                Gpu { id, name: c.name.clone(), load, used, total, celsius: (celsius && Some(id) == self.shown).then(|| self::celsius(id)).flatten() }
+                let Inside { celsius, fan, power } = (celsius && Some(id) == self.shown).then(|| inside(id)).flatten().unwrap_or_default();
+                Gpu { id, name: c.name.clone(), load, used, total, celsius, fan, power }
             })
             .collect()
     }
@@ -156,8 +168,8 @@ mod tests {
             let v = c.sample(false, "");
             let plain = t.elapsed();
             let t = Instant::now();
-            let id = c.shown.and_then(celsius);
-            println!("{plain:?}, temperature {:?} {id:?}: {v:?}", t.elapsed());
+            let id = c.shown.and_then(inside);
+            println!("{plain:?}, inside {:?} {id:?}: {v:?}", t.elapsed());
             std::thread::sleep(Duration::from_millis(700));
         }
     }

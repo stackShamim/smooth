@@ -71,7 +71,7 @@ pub enum Msg {
     Tray(os::tray::Event),
     Numbers(os::badges::Numbers),
     Windows(os::wins::Change),
-    Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
+    Stats(os::stats::Stats, Vec<(os::stats::By, Vec<os::stats::Process>)>),
     Copied(Copied),
     /// Pictures dropped on the bar that were no files, and the text that came with them.
     Brought(Vec<Copied>, Option<String>),
@@ -311,14 +311,15 @@ pub fn stats(link: &Link) -> Sender<Option<os::stats::Ask>> {
                 continue;
             };
             let now = s.sample(&ask);
-            let list = match &ask.top {
-                Some((by, windows)) => Some(s.top(6, *by, windows)),
-                None => {
+            let lists = if ask.tops.is_empty() {
+                if !ask.later {
                     s.clear_top();
-                    None
                 }
+                vec![]
+            } else {
+                s.tops(10, &ask.tops, &ask.windows)
             };
-            link.send(Msg::Stats(now, list));
+            link.send(Msg::Stats(now, lists));
         }
     });
     tx
@@ -420,15 +421,8 @@ pub fn phone(link: &Link) {
         let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
         let pkg_dir = PathBuf::from(&local).join("Packages");
         let parsed = std::fs::read_dir(&pkg_dir).ok().and_then(|rd| {
-            let path = rd
-                .flatten()
-                .find(|e| e.file_name().to_string_lossy().starts_with("Microsoft.YourPhone_"))
-                .map(|e| e.path().join(r"LocalState\StartMenu\StartMenuCompanion.json"))?;
-            let synced_at = std::fs::metadata(&path)
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs() as i64);
+            let path = rd.flatten().find(|e| e.file_name().to_string_lossy().starts_with("Microsoft.YourPhone_")).map(|e| e.path().join(r"LocalState\StartMenu\StartMenuCompanion.json"))?;
+            let synced_at = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
             let json = std::fs::read_to_string(&path).ok()?;
             smooth_core::phone::PhoneLink::parse(&json, synced_at)
         });
@@ -951,13 +945,13 @@ fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
 static LOOK: AtomicU64 = AtomicU64::new(0);
 /// The longer side of the small picture of a desktop.
 const SMALL: f32 = 480.0;
-/// `screens`: all with a bar, the main one first, as id, x, y, width, height. `blur`: whether the glass needs pictures too.
-pub fn wallpaper(link: &Link, screens: Vec<(isize, i32, i32, i32, i32)>, blur: bool) {
+/// A small picture of the wallpaper of each screen, the main one first, and a blurred one of those that want it.
+pub fn wallpaper(link: &Link, screens: Vec<(os::util::Monitor, bool)>) {
     let link = link.clone();
     let turn = LOOK.fetch_add(1, SeqCst) + 1;
     thread("wallpaper", move || {
         let (mut small, mut accent, mut blurred) = (vec![], None, vec![]);
-        for (id, x, y, w, h) in screens {
+        for (os::util::Monitor { id, x, y, w, h, .. }, blur) in screens {
             let now = os::wallpaper::current(x + w / 2, y + h / 2);
             let k = SMALL / w.max(h).max(1) as f32;
             let p = os::wallpaper::pixels(&now, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));

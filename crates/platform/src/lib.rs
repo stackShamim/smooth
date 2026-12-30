@@ -9,6 +9,7 @@ pub mod audio;
 pub mod badges;
 pub mod calendars;
 pub mod clipboard;
+pub mod clock;
 pub mod copilot;
 mod counters;
 pub mod desks;
@@ -36,9 +37,9 @@ pub mod power;
 pub mod privacy;
 mod recent;
 pub mod sqlite;
-mod zed_recent;
 pub mod stats;
 pub mod taskbar;
+pub mod traffic;
 pub mod tray;
 pub mod util;
 pub mod vault;
@@ -46,6 +47,7 @@ pub mod vpn;
 pub mod wallpaper;
 pub mod web;
 pub mod wins;
+mod zed_recent;
 
 use std::sync::Arc;
 

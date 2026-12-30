@@ -219,6 +219,26 @@ fn ask_again(tries: &mut u8, lost: bool) -> bool {
     lost && *tries <= STRIP_TRIES
 }
 
+fn shadow(st: &State) -> (f32, f32) {
+    (if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 } * if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners / 100.0)
+}
+/// What glass is made of. `keep` has the picture of the wallpaper, which must live as long as it.
+pub fn glass(gfx: &Rc<Gfx>, st: &State, (scale, edge): (f32, Edge), solid: bool, wall: Option<&Rc<Bitmap>>, keep: &mut Option<Layer>) -> Result<GlassStyle> {
+    let backdrop = match wall {
+        _ if solid => Backdrop::Solid,
+        Some(b) => {
+            let l = gfx.layer()?;
+            l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
+            l.stretch()?;
+            let brush = l.brush().cast()?;
+            *keep = Some(l);
+            Backdrop::Wallpaper(brush)
+        }
+        None => Backdrop::Live,
+    };
+    GlassStyle::new(gfx, backdrop, scale, shadow(st), edge.inward(-1.0))
+}
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,
@@ -339,7 +359,7 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), edge.inward(-1.0))?,
+            style: GlassStyle::new(gfx, Backdrop::Solid, scale, shadow(st), edge.inward(-1.0))?,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -401,9 +421,6 @@ impl Overlay {
         pixels(r, self.scale, (self.m.x, self.m.y))
     }
     /// How strong the shadows are, and how round.
-    fn shadow(st: &State) -> (f32, f32) {
-        (if st.pal.edge.is_some() { 0.0 } else { st.cfg.look.shadows / 100.0 } * if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners / 100.0)
-    }
     fn glow(st: &State) -> Color {
         st.pal.accent.alpha(0.55)
     }
@@ -445,19 +462,7 @@ impl Overlay {
 
     /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
     pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
-        let backdrop = match wall {
-            _ if solid => Backdrop::Solid,
-            Some(b) => {
-                let l = self.gfx.layer()?;
-                l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
-                l.stretch()?;
-                let brush = l.brush().cast()?;
-                self.wall = Some(l);
-                Backdrop::Wallpaper(brush)
-            }
-            None => Backdrop::Live,
-        };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?;
+        self.style = glass(&self.gfx, st, (self.scale, self.edge), solid, wall, &mut self.wall)?;
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };

@@ -52,11 +52,7 @@ impl PhoneLink {
         }
 
         if let Some(tag) = root.pointer("/companionProperties/tag").and_then(Value::as_str) {
-            out.os = tag
-                .strip_prefix("device-")
-                .unwrap_or(tag)
-                .trim()
-                .to_ascii_uppercase();
+            out.os = tag.strip_prefix("device-").unwrap_or(tag).trim().to_ascii_uppercase();
         }
 
         if let Some(actions) = root.get("companionActions").and_then(Value::as_array) {
@@ -127,10 +123,7 @@ fn walk(v: &Value, out: &mut PhoneLink, section: Option<&str>) {
     if typ == "TextBlock" {
         if let Some(text) = obj.get("text").and_then(Value::as_str) {
             let trimmed = text.trim();
-            if obj.get("weight").and_then(Value::as_str) == Some("Bolder")
-                && obj.get("horizontalAlignment").and_then(Value::as_str) == Some("Center")
-                && !trimmed.is_empty()
-            {
+            if obj.get("weight").and_then(Value::as_str) == Some("Bolder") && obj.get("horizontalAlignment").and_then(Value::as_str) == Some("Center") && !trimmed.is_empty() {
                 out.name = trimmed.to_string();
             }
             if out.battery.is_none() && trimmed.ends_with('%') && trimmed.len() <= 4 {
@@ -153,14 +146,8 @@ fn walk(v: &Value, out: &mut PhoneLink, section: Option<&str>) {
                 Some("Features") => {
                     let mut texts = vec![];
                     collect_texts(v, &mut texts);
-                    let label = texts.into_iter().find(|t| !t.is_empty()).unwrap_or_else(|| {
-                        sel.get("title")
-                            .and_then(Value::as_str)
-                            .and_then(|s| s.split('.').next())
-                            .unwrap_or("Open")
-                            .trim()
-                            .to_string()
-                    });
+                    let label =
+                        texts.into_iter().find(|t| !t.is_empty()).unwrap_or_else(|| sel.get("title").and_then(Value::as_str).and_then(|s| s.split('.').next()).unwrap_or("Open").trim().to_string());
                     if !out.features.iter().any(|f| f.title == label) {
                         out.features.push(PhoneAction { title: label, url: url.to_string() });
                     }
@@ -221,9 +208,7 @@ fn parse_preview(v: &Value) -> (String, String) {
 
 fn collect_styled(v: &Value, style: &str, out: &mut Vec<String>) {
     let Some(obj) = v.as_object() else { return };
-    if obj.get("type").and_then(Value::as_str) == Some("TextBlock")
-        && obj.get("customStyle").and_then(Value::as_str) == Some(style)
-    {
+    if obj.get("type").and_then(Value::as_str) == Some("TextBlock") && obj.get("customStyle").and_then(Value::as_str) == Some(style) {
         if let Some(t) = obj.get("text").and_then(Value::as_str) {
             let clean = t.replace('\u{00A0}', " ").trim().to_string();
             if !clean.is_empty() {

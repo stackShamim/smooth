@@ -6,8 +6,8 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
-use smooth_compose::painter::Shared;
 use smooth_compose::glass::{fade, go, water_drop};
+use smooth_compose::painter::Shared;
 use smooth_compose::parts::{CountdownRing, Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
@@ -936,11 +936,7 @@ impl Overlay {
 
         let mut next_entries = Vec::with_capacity(active.len());
         let mut old_entries = std::mem::take(&mut self.notif_islands);
-        let center_of = |r: Rect| windows_numerics::Vector3 {
-            X: (r.x + r.w * anchor.0) * k,
-            Y: (r.y + r.h * anchor.1) * k,
-            Z: 0.0,
-        };
+        let center_of = |r: Rect| windows_numerics::Vector3 { X: (r.x + r.w * anchor.0) * k, Y: (r.y + r.h * anchor.1) * k, Z: 0.0 };
         let orb_anim = matches!(anim, smooth_core::config::NoteAnim::Spring | smooth_core::config::NoteAnim::Drop);
         for (slot, ni) in active.into_iter().enumerate() {
             let pw = views::island::pill_width(ni, &sh, self.ctx, m);

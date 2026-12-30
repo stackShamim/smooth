@@ -532,14 +532,8 @@ impl App {
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let (windows, hovered_win) = match &spot {
-            Some((Act::App(id), _)) => (
-                hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
-                None,
-            ),
-            Some((Act::One(id, hwnd), _)) if self.st.cfg.bar.previews != smooth_core::config::Previews::Never => (
-                hit.filter(|h| matches!(h.1, Slot::Bar(_))).map(|_| id.clone()),
-                Some(*hwnd),
-            ),
+            Some((Act::App(id), _)) => (hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()), None),
+            Some((Act::One(id, hwnd), _)) if self.st.cfg.bar.previews != smooth_core::config::Previews::Never => (hit.filter(|h| matches!(h.1, Slot::Bar(_))).map(|_| id.clone()), Some(*hwnd)),
             _ => (None, None),
         };
         let win_changed = self.st.hovered_win != hovered_win;
@@ -1129,13 +1123,7 @@ impl App {
                 let Some(pop_apps) = screen.surface(Slot::Pop).and_then(|p| p.page.body_apps()) else { return };
                 let Some((_, app_id, _)) = pop_apps.1.into_iter().find(|c| c.0 == key) else { return };
                 let Some(bar) = screen.surface(Slot::Bar(Island::Apps)) else { return };
-                let cells: Vec<_> = bar
-                    .page
-                    .out
-                    .spots
-                    .iter()
-                    .filter_map(|p| Some((p.act.app()?.to_owned(), p.r.offset(bar.rect.x, bar.rect.y))))
-                    .collect();
+                let cells: Vec<_> = bar.page.out.spots.iter().filter_map(|p| Some((p.act.app()?.to_owned(), p.r.offset(bar.rect.x, bar.rect.y)))).collect();
                 let at = screen.edge.turn((x, y)).0;
                 let Some(target) = visible_target_along(&cells, screen.edge, crate::layout::mirrored(&self.st), at) else { return };
                 if !move_to_app(&mut self.st.order, &app_id, target) {
@@ -2778,11 +2766,7 @@ mod tests {
 fn visible_target_along(cells: &[(String, Rect)], edge: Edge, mirrored: bool, at: f32) -> Option<&str> {
     let way = if mirrored { -1.0 } else { 1.0 };
     let pos = way * at;
-    cells
-        .iter()
-        .find(|c| pos <= way * edge.turn(c.1.center_point()).0)
-        .or_else(|| cells.last())
-        .map(|c| c.0.as_str())
+    cells.iter().find(|c| pos <= way * edge.turn(c.1.center_point()).0).or_else(|| cells.last()).map(|c| c.0.as_str())
 }
 
 fn grid_cell(cells: &[(String, Rect)], x: f32, y: f32) -> Option<usize> {

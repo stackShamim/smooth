@@ -382,11 +382,7 @@ pub fn detail_size(st: &State, ctx: Ctx, i: Island) -> (f32, f32) {
             PAD * 2.0 + 30.0 + 18.0 + 102.0 + 10.0 + rows as f32 * (core_h + 8.0) + clock_h + 30.0 + 6.0 * 38.0
         }
         Island::Gpu => {
-            let cards = if let Some(g) = s.gpus.first() {
-                1 + usize::from(g.celsius.is_some()) + usize::from(g.fan.is_some()) + usize::from(g.power.is_some())
-            } else {
-                0
-            };
+            let cards = if let Some(g) = s.gpus.first() { 1 + usize::from(g.celsius.is_some()) + usize::from(g.fan.is_some()) + usize::from(g.power.is_some()) } else { 0 };
             PAD * 2.0 + 30.0 + 18.0 + 102.0 + 10.0 + cards as f32 * (78.0 + 8.0) + 30.0 + 6.0 * 38.0
         }
         Island::Memory => PAD * 2.0 + 30.0 + 102.0 + 12.0 + 12.0 + 8.0 + 30.0 + 7.0 * 38.0,

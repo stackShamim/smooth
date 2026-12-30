@@ -115,10 +115,7 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
 pub fn publish(a: &App) {
     let all = a.screens.iter().map(|s| {
         let mut out = Snap { origin: (s.m.x, s.m.y), ..Default::default() };
-        let slots = [Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Note]
-            .into_iter()
-            .chain((0..smooth_core::island::MAX_STACK).map(Slot::Island))
-            .chain(s.bar.iter().map(|b| Slot::Bar(b.0)));
+        let slots = [Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Note].into_iter().chain((0..smooth_core::island::MAX_STACK).map(Slot::Island)).chain(s.bar.iter().map(|b| Slot::Bar(b.0)));
         for slot in slots {
             let Some(f) = s.surface(slot).filter(|_| !matches!(slot, Slot::Bar(i) if !s.side.shows(i))) else { continue };
             let group = surface_no(slot) << 20 | GROUP;

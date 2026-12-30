@@ -81,12 +81,7 @@ pub(super) fn meter_title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     }
     ui.icon_button(rect(x, a.y - 3.0, 30.0, 30.0), g::EXPAND, tr("Open the dashboard"), Act::Dash(true));
     x -= 30.0;
-    ui.icon_button(
-        rect(x, a.y - 3.0, 30.0, 30.0),
-        if detailed { g::SUMMARY } else { g::DETAILS },
-        if detailed { "Summary view" } else { "Detailed view" },
-        Act::MeterDetail,
-    );
+    ui.icon_button(rect(x, a.y - 3.0, 30.0, 30.0), if detailed { g::SUMMARY } else { g::DETAILS }, if detailed { "Summary view" } else { "Detailed view" }, Act::MeterDetail);
     let mut t = rect(a.x, a.y, (a.w - if show_tm { 92.0 } else { 62.0 }).max(0.0), a.h);
     title(ui, &mut t, s, right);
     *a = rect(a.x, t.y, a.w, t.h);

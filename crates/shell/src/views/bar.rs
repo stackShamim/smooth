@@ -521,11 +521,7 @@ fn pinned_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
         }
     }
     let long = st.cfg.bar.edge.turn((ctx.w, ctx.h)).0;
-    let slots = if st.cfg.bar.edge.upright() {
-        ((long * 0.60 / 22.0) as usize * 2).max(4)
-    } else {
-        ((long * 0.60 / 26.0) as usize).max(2)
-    };
+    let slots = if st.cfg.bar.edge.upright() { ((long * 0.60 / 22.0) as usize * 2).max(4) } else { ((long * 0.60 / 26.0) as usize).max(2) };
     let visible = if pins.len() > slots && !st.cfg.bar.tray_arrow { slots - 1 } else { pins.len().min(slots) };
     (pins, visible)
 }
@@ -953,7 +949,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         limit_rings(ui, r, windows, (size - width) / 2.0, width, if quiet { c.dim } else { c.accent });
                         if let Some(p) = p {
                             if let Some(key) = crate::icons::ai_key(&p.maker, &p.name, dark) {
-                                let icon_sz = if marks { mark } else if windows.len() > 1 { 10.0 } else { 12.0 };
+                                let icon_sz = if marks {
+                                    mark
+                                } else if windows.len() > 1 {
+                                    10.0
+                                } else {
+                                    12.0
+                                };
                                 ui.picture(&IconRef::App(key.into()), r.center(icon_sz, icon_sz));
                             } else if marks {
                                 super::marks::draw(ui.p, &p.maker, r.center(mark, mark), c.text);

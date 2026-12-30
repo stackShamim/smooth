@@ -119,11 +119,7 @@ fn read_rows(path: &std::path::Path, sql: &CStr, arg: i64) -> Option<Vec<Vec<Str
             ok = false;
         }
     }
-    let rows = if ok {
-        Db::open(&copy).and_then(|db| db.rows(sql, arg))
-    } else {
-        None
-    };
+    let rows = if ok { Db::open(&copy).and_then(|db| db.rows(sql, arg)) } else { None };
     let _ = std::fs::remove_dir_all(&dir);
     rows
 }
@@ -175,9 +171,7 @@ pub fn free_use(now: i64) -> Option<FreeUse> {
     let path = home.join(r".local\share\opencode\opencode.db");
     let now_ms = now * 1000;
     // A limit reached a month ago says little about the allowance of today.
-    let hit = read_rows(&path, LAST_HIT, 0)
-        .and_then(|rows| rows.first()?.first()?.parse::<i64>().ok())
-        .filter(|at| *at <= now_ms + 60_000 && now_ms - *at <= 30 * DAY_MS);
+    let hit = read_rows(&path, LAST_HIT, 0).and_then(|rows| rows.first()?.first()?.parse::<i64>().ok()).filter(|at| *at <= now_ms + 60_000 && now_ms - *at <= 30 * DAY_MS);
     let from = hit.map_or(now_ms, |at| at.min(now_ms)) - DAY_MS;
     let rows = read_rows(&path, REQUESTS, from)?;
     let times = free_times(&rows);

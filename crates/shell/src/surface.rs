@@ -974,12 +974,7 @@ impl Page {
     #[allow(clippy::type_complexity)]
     pub fn body_apps(&self) -> Option<(Rect, Vec<(String, String, Rect)>)> {
         let b = self.body.as_ref()?;
-        let cells = b
-            .out
-            .spots
-            .iter()
-            .filter_map(|s| Some((s.drag.clone()?, s.act.app()?.to_owned(), s.r.offset(b.area.x, b.area.y - b.scroll))))
-            .collect();
+        let cells = b.out.spots.iter().filter_map(|s| Some((s.drag.clone()?, s.act.app()?.to_owned(), s.r.offset(b.area.x, b.area.y - b.scroll)))).collect();
         Some((b.area, cells))
     }
     /// All places in reading order: what is above a scrolled part, the part itself, the rest.

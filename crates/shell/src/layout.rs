@@ -3,6 +3,8 @@ use crate::state::{Pill, State, What};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
+#[cfg(test)]
+use smooth_core::config::Corner;
 use smooth_core::config::{AtRest, Bar, Edge, Island, Zone};
 use smooth_core::layout::{fit_apps, grow, make_room, rows, Item, Placed, Seat};
 use smooth_core::{rect, Rect};

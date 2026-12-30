@@ -64,15 +64,8 @@ impl Alarms {
     }
 }
 
-const DAY_NAMES: [&[&str]; 7] = [
-    &["mon", "monday"],
-    &["tue", "tues", "tuesday"],
-    &["wed", "wednesday"],
-    &["thu", "thur", "thurs", "thursday"],
-    &["fri", "friday"],
-    &["sat", "saturday"],
-    &["sun", "sunday"],
-];
+const DAY_NAMES: [&[&str]; 7] =
+    [&["mon", "monday"], &["tue", "tues", "tuesday"], &["wed", "wednesday"], &["thu", "thur", "thurs", "thursday"], &["fri", "friday"], &["sat", "saturday"], &["sun", "sunday"]];
 
 fn parse_clock(s: &str) -> Option<i64> {
     let s = s.trim().to_lowercase();

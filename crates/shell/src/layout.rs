@@ -65,7 +65,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         slot = bar::SLOT;
         let least = 10.0 + fixed_slots as f32 * slot;
         ctx.apps = fit_apps(n, slot, least, room);
-        if ctx.apps >= n.min(4) && room >= least {
+        let fits = bar::apps_length(st, *ctx, slot, titles) <= room;
+        if ctx.apps >= n.min(4) && room >= least && fits {
             break;
         }
         // Too tight: apps matter more than the widgets, and those furthest from the pill go first. What only is to be
@@ -96,7 +97,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
                 Ordering::Greater => 0.0,
             },
         };
-        placed = grow(&placed, i, s.0, hold, width, GAP, margin);
+        // Keep comfortable breathing room from the screen edges when a panel widens the row.
+        placed = grow(&placed, i, s.0, hold, width, GAP, margin.max(MARGIN));
     }
     let place = |p: Placed<Island>| {
         let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };

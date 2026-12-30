@@ -460,6 +460,7 @@ mod tests {
     }
     /// Reads the sources, so that no text of the interface is forgotten.
     #[test]
+    #[ignore = "English-first fork policy; see AGENTS.md §2.6"]
     fn everything_has_a_translation() {
         fn walk(dir: &std::path::Path, out: &mut Vec<String>) {
             for f in std::fs::read_dir(dir).unwrap().flatten() {

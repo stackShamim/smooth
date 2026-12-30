@@ -108,6 +108,10 @@ choice!(
     MeterPanel { Summary, Details }
 );
 choice!(
+    /// Enter/exit animation style for floating notification islands and corner cards.
+    NoteAnim { Spring, Drop, Slide, Pop }
+);
+choice!(
     /// What the pill shows while nothing is going on. `Weather` is the date until there is a forecast. `Nothing`: the pill is not on
     /// the bar until there is something to say.
     AtRest { Greeting, Date, Weather, Words, Dot, Nothing }
@@ -563,6 +567,8 @@ pub struct Bar {
     pub peek: bool,
     pub meters: Meters,
     pub meter_panel: MeterPanel,
+    /// Show the Task Manager icon button in meter panel headers.
+    pub task_manager: bool,
     pub disk: DiskShows,
     /// Which drive the disk island is about, by its letter. Empty is the first one, `all` all of them together.
     pub drive: String,
@@ -1053,6 +1059,8 @@ pub struct Alerts {
     pub in_pill: bool,
     /// Show a glowing countdown ring around the notification icon.
     pub ring: bool,
+    /// Enter/exit animation style for floating notifications.
+    pub animation: NoteAnim,
     /// On a floating card or top island instead of in the pill.
     pub card: Corner,
     /// Keep the banners of Windows off the screen meanwhile.
@@ -1239,6 +1247,7 @@ impl Default for Bar {
             peek: false,
             meters: Meters::Full,
             meter_panel: MeterPanel::Summary,
+            task_manager: true,
             disk: DiskShows::Free,
             drive: String::new(),
             adapter: String::new(),
@@ -1361,6 +1370,7 @@ impl Default for Alerts {
             quiet_shared: true,
             in_pill: true,
             ring: true,
+            animation: NoteAnim::Spring,
             card: Corner::Off,
             only_ours: false,
             flashing: false,

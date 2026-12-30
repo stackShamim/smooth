@@ -1032,17 +1032,12 @@ impl App {
             Tick::NotifIsland => {
                 let now = Instant::now();
                 let speed = self.st.cfg.look.speed;
-                let is_island = self.st.floating_card() == Some(Corner::TopCenter);
                 self.st.notif_islands.retain_mut(|ni| {
                     if ni.until <= now {
-                        if is_island {
-                            if let Some((next, dur)) = ni.phase.next(ni.hold, speed) {
-                                ni.phase = next;
-                                ni.until = now + dur;
-                                true
-                            } else {
-                                false
-                            }
+                        if let Some((next, dur)) = ni.phase.next(ni.hold, speed) {
+                            ni.phase = next;
+                            ni.until = now + dur;
+                            true
                         } else {
                             false
                         }
@@ -3921,7 +3916,7 @@ impl App {
         if Maker::ALL.iter().any(|m| was.alerts.of(*m) != now.alerts.of(*m)) {
             self.after(Tick::Agents, 0);
         }
-        let preview_changed = (now.alerts.in_pill && !was.alerts.in_pill) || (now.alerts.in_pill && now.alerts.card != was.alerts.card);
+        let preview_changed = (now.alerts.in_pill && !was.alerts.in_pill) || (now.alerts.in_pill && (now.alerts.card != was.alerts.card || now.alerts.animation != was.alerts.animation));
         if !now.alerts.in_pill || now.alerts.card == Corner::Off {
             self.st.notif_islands.clear();
             self.cancel(Tick::NotifIsland);

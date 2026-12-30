@@ -393,6 +393,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.right",
             "bar.meters",
             "bar.meter_panel",
+            "bar.task_manager",
             "bar.disk",
             "bar.drive",
             "bar.adapter",
@@ -483,6 +484,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.in_pill",
             "alerts.card",
             "alerts.ring",
+            "alerts.animation",
             "alerts.only_ours",
             "alerts.flashing",
             "alerts.screen",
@@ -843,6 +845,7 @@ fn islands(l: &mut List) {
             tr("Default view when opening a meter panel"),
             picks!(cfg.bar.meter_panel, bar.meter_panel; tr("Summary") => MeterPanel::Summary, tr("Details") => MeterPanel::Details),
         );
+        l.toggle(tr("Task Manager button"), tr("Show the Task Manager icon in meter panel headers"), cfg.bar.task_manager, |c| c.bar.task_manager ^= true);
     }
     l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
     l.toggle(tr("An arrow for the other tray icons"), tr("Opens them next to the bar instead of in quick settings"), cfg.bar.tray_arrow, |c| {
@@ -1220,6 +1223,11 @@ fn alerts(l: &mut List) {
     l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
     if cfg.alerts.in_pill && cfg.alerts.card != Corner::Off {
         l.toggle(tr("Countdown ring"), tr("Show a glowing countdown ring around the notification icon"), cfg.alerts.ring, |c| c.alerts.ring ^= true);
+        l.pick(
+            tr("Animation"),
+            tr("How floating notifications enter and leave"),
+            picks!(cfg.alerts.animation, alerts.animation; tr("Spring") => NoteAnim::Spring, tr("Drop") => NoteAnim::Drop, tr("Slide") => NoteAnim::Slide, tr("Pop") => NoteAnim::Pop),
+        );
     }
     l.button(tr("Test notification"), tr("Preview how new notifications look with your current settings"), tr("Send"), Act::TestNotification);
     l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);

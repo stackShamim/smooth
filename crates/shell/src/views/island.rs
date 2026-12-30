@@ -1,28 +1,32 @@
-//! Unified floating notification renderer: animated top pill island (`Corner::TopCenter`)
-//! and stacked corner cards (`TopLeft` / `TopRight` / `BottomLeft` / `BottomRight`), both with
-//! optional glowing countdown rings and full inline action parity.
+//! Single unified floating notification component used for ALL positions
+//! (`TopCenter` and all four corners: `TopLeft`, `TopRight`, `BottomLeft`, `BottomRight`).
+//! Only the screen anchor position differs — shape, countdown ring, inline actions,
+//! dismiss button, and lifecycle animation are identical everywhere.
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_core::config::Corner;
+use smooth_core::config::Edge;
 use smooth_core::i18n::tr;
 use smooth_core::island::Metrics;
 use smooth_core::rect;
 
-pub const CORNER_GAP: f32 = 10.0;
-
-pub fn is_island(st: &State) -> bool {
-    st.floating_card() == Some(Corner::TopCenter)
-}
+pub const SIDE_MARGIN: f32 = 14.0;
 
 pub fn metrics(st: &State, bar_top: bool) -> Metrics {
     let strip = if bar_top { crate::layout::strip(st) } else { 0.0 };
     Metrics::new(st.cfg.bar.edge, strip)
 }
 
-/// Center `(cx, cy)` and radius `r` of the countdown ring on a corner card (`note.rs` icon at 16,16,36,36).
-pub fn corner_ring_bounds() -> (f32, f32, f32) {
-    (34.0, 34.0, 22.0)
+/// Safe screen insets `(left, top, right, bottom)` keeping notifications clear of the bar.
+pub fn insets(st: &State, edge_here: Edge, bar_here: bool) -> (f32, f32, f32, f32) {
+    let far = |e: Edge| {
+        if bar_here && edge_here == e {
+            crate::layout::strip(st) + 10.0
+        } else {
+            SIDE_MARGIN
+        }
+    };
+    (far(Edge::Left), far(Edge::Top), far(Edge::Right), far(Edge::Bottom))
 }
 
 pub fn pill_width(ni: &NotifIsland, sh: &Shared, ctx: Ctx, m: Metrics) -> f32 {
@@ -31,19 +35,17 @@ pub fn pill_width(ni: &NotifIsland, sh: &Shared, ctx: Ctx, m: Metrics) -> f32 {
     let body = n.body.replace('\n', " · ");
     let title_w = sh.measure(title, 13.5, 600, None).0;
     let body_w = sh.measure(&body, 12.5, 400, None).0;
+    // Reserve space for the subtle dismiss button + any inline action or file reveal button.
+    let dismiss_w = 28.0;
     let action_w = super::note::extra(sh, &ni.toast).map_or(0.0, |e| e.3 + 10.0) + if matches!(ni.toast.to, To::File(_)) { 34.0 } else { 0.0 };
-    m.pill_width(title_w.max(body_w) + 2.0 + action_w, ctx.w)
+    m.pill_width(title_w.max(body_w) + 2.0 + dismiss_w + action_w, ctx.w)
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, seq: u64) -> (f32, f32) {
+    let m = metrics(st, false);
     let Some(ni) = st.notif_islands.iter().find(|i| i.seq == seq) else {
-        let m = metrics(st, false);
         return (m.orb, m.orb);
     };
-    if !is_island(st) {
-        return super::note::size_toast(sh, &ni.toast);
-    }
-    let m = metrics(st, false);
     let pw = pill_width(ni, sh, ctx, m);
     let (r, _) = m.shape(ni.phase, ctx.w, pw);
     (r.w, r.h)
@@ -80,10 +82,6 @@ pub fn ring_color(st: &State, n: &smooth_platform::notify::Note) -> smooth_core:
 pub fn draw(ui: &mut Ui, seq: u64) {
     let (st, c) = (ui.st, ui.c);
     let Some(ni) = st.notif_islands.iter().find(|i| i.seq == seq).cloned() else { return };
-    if !is_island(st) {
-        super::note::draw_toast(ui, &ni.toast, Act::IslandDismiss(seq));
-        return;
-    }
 
     let n = &ni.toast.note;
     let a = ui.p.area();
@@ -111,11 +109,15 @@ pub fn draw(ui: &mut Ui, seq: u64) {
     let icon_box = rect(rcx - rr, rcy - rr, rr * 2.0, rr * 2.0);
     super::note::face(ui, &ni.toast, icon_box);
 
-    let mut right_edge = a.w - 16.0;
+    let mut right_edge = a.w - 12.0;
+    let bx = right_edge - 26.0;
+    ui.icon_button(rect(bx, ((a.h - 26.0) / 2.0).round(), 26.0, 26.0), g::CLOSE, tr("Dismiss"), Act::IslandDismiss(seq));
+    right_edge = bx - 4.0;
+
     if let Some((label, name, extra_act, w)) = super::note::extra(ui.p.shared(), &ni.toast) {
         let bx = right_edge - w;
         ui.button(rect(bx, ((a.h - 28.0) / 2.0).round(), w, 28.0), None, &label, Kind::Normal, extra_act).label = name.into();
-        right_edge = bx - 10.0;
+        right_edge = bx - 8.0;
     }
     if let To::File(p) = &ni.toast.to {
         let bx = right_edge - 28.0;

@@ -3390,16 +3390,12 @@ impl App {
     }
     /// Update the most recent toast in both `st.toast` and the floating stack (`agents`, `say_update`, `say_long`, `flashes`).
     fn patch_latest_toast(&mut self, mut f: impl FnMut(&mut Toast)) {
-        let is_island = self.st.floating_card() == Some(Corner::TopCenter);
         if let Some(t) = &mut self.st.toast {
             f(t);
         }
         if let Some(ni) = self.st.notif_islands.first_mut() {
             f(&mut ni.toast);
             ni.hold = ni.toast.until.saturating_duration_since(Instant::now()).max(Duration::from_secs(1));
-            if !is_island {
-                ni.until = ni.toast.until;
-            }
             self.schedule_island_tick();
         }
         self.dirty |= topic::NOTES;
@@ -3408,7 +3404,6 @@ impl App {
         use smooth_core::island::{Phase, SpeedProfile, MAX_STACK};
         let monitor = self.teller();
         let now = Instant::now();
-        let is_island = self.st.floating_card() == Some(Corner::TopCenter);
         let profile = SpeedProfile::of(self.st.cfg.look.speed);
         for existing in &mut self.st.notif_islands {
             if existing.phase == Phase::DropIn {
@@ -3418,14 +3413,14 @@ impl App {
         }
         self.st.notif_seq += 1;
         let seq = self.st.notif_seq;
-        let (phase, until) = if !is_island || self.motion.reduced { (Phase::Expanded, now + hold) } else { (Phase::DropIn, now + profile.drop_in) };
+        let (phase, until) = if self.motion.reduced { (Phase::Expanded, now + hold) } else { (Phase::DropIn, now + profile.drop_in) };
         self.st.notif_islands.insert(0, NotifIsland { toast, phase, until, hold, monitor, seq });
         let mut live = 0usize;
         for ni in &mut self.st.notif_islands {
             if matches!(ni.phase, Phase::DropIn | Phase::Expanded) {
                 live += 1;
                 if live > MAX_STACK {
-                    if is_island && !self.motion.reduced {
+                    if !self.motion.reduced {
                         ni.phase = Phase::Collapse;
                         ni.until = now + profile.collapse;
                     } else {
@@ -3448,9 +3443,8 @@ impl App {
     }
     pub fn dismiss_island_seq(&mut self, seq: u64) {
         use smooth_core::island::{Phase, SpeedProfile};
-        let is_island = self.st.floating_card() == Some(Corner::TopCenter);
         let profile = SpeedProfile::of(self.st.cfg.look.speed);
-        if !is_island || self.motion.reduced {
+        if self.motion.reduced {
             self.st.notif_islands.retain(|i| i.seq != seq);
             self.schedule_island_tick();
             if self.st.notif_islands.is_empty() {

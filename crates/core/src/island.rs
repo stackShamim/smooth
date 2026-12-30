@@ -1,5 +1,5 @@
 //! Pure state machine, timing presets, and stacked layout geometry for floating notifications.
-use crate::config::{Edge, MotionSpeed};
+use crate::config::{Corner, Edge, MotionSpeed};
 use crate::{rect, Rect};
 use std::time::Duration;
 
@@ -111,6 +111,39 @@ impl Metrics {
         let icon_slot = self.icon + self.ring_pad * 2.0;
         let want = 16.0 + icon_slot + 13.0 + text_w.ceil() + 20.0;
         want.clamp(self.pill_min_w, self.pill_max_w.min((screen_w - 32.0).max(self.orb)))
+    }
+
+    /// Resting rect and corner radius for the given position, phase, and stack slot (`0` = primary).
+    /// All floating positions share the exact same orb/pill component; only anchor position differs.
+    pub fn place_at(&self, corner: Corner, phase: Phase, screen: (f32, f32), pill_w: f32, slot: usize, insets: (f32, f32, f32, f32)) -> (Rect, f32) {
+        let (sw, sh) = screen;
+        let (left_m, top_m, right_m, bottom_m) = insets;
+        let (w, h, r) = match phase {
+            Phase::DropIn | Phase::Collapse | Phase::Exit => (self.orb, self.orb, self.orb / 2.0),
+            Phase::Expanded => (pill_w.max(self.orb), self.pill_h, self.pill_h / 2.0),
+        };
+        let step = slot as f32 * (self.pill_h + self.stack_gap);
+        let x = match corner {
+            Corner::TopLeft | Corner::BottomLeft => left_m,
+            Corner::TopRight | Corner::BottomRight => (sw - right_m - w).round(),
+            _ => ((sw - w) / 2.0).round(),
+        };
+        let y = match corner {
+            Corner::BottomLeft | Corner::BottomRight => (sh - bottom_m - h - step).round(),
+            _ => (top_m + step).round(),
+        };
+        (rect(x, y, w, h), r)
+    }
+
+    /// Transform-origin anchor `(ax, ay)` matching the notification's screen edge/corner.
+    pub fn anchor_for(corner: Corner) -> (f32, f32) {
+        match corner {
+            Corner::TopLeft => (0.0, 0.0),
+            Corner::TopRight => (1.0, 0.0),
+            Corner::BottomLeft => (0.0, 1.0),
+            Corner::BottomRight => (1.0, 1.0),
+            _ => (0.5, 0.0),
+        }
     }
 
     /// Resting rect and corner radius for the given animation phase at stack position `slot` (`0` = top).

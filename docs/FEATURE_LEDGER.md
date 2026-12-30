@@ -113,6 +113,7 @@ All live bar/panel shots captured on the **main (primary) 1920×1080 screen** vi
 ![Two stacked top notification islands with independent draining rings](assets/verified/notif-top-island/island-stack.png)
 ![Three stacked bottom-right corner cards with glowing countdown rings](assets/verified/notif-top-island/corner-stack.png)
 ![Live corner card with unified Spring animation and countdown ring](assets/verified/notif-top-island/anim-spring-live.png)
+![Two stacked top-left notifications using the exact same unified pill component](assets/verified/notif-top-island/unified-corner-stack.png)
 
 ### `hw-logitech-batt` — Batteries of Devices
 ![Islands settings showing Batteries of devices](assets/verified/hw-logitech-batt/settings.jpg)

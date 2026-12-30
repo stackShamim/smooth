@@ -261,8 +261,8 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
         What::Menu(_) | What::Widget(smooth_core::config::Island::Tray) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
-        What::NotifIsland(_) if st.floating_card() == Some(smooth_core::config::Corner::TopCenter) => (h / 2.0 - 1.0).max(0.0),
-        What::NotifIsland(_) | What::Widget(_) | What::Dash(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note => 24.0,
+        What::NotifIsland(_) => (h / 2.0 - 1.0).max(0.0),
+        What::Widget(_) | What::Dash(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note => 24.0,
         _ => 28.0,
     };
     round * st.cfg.look.corners / 100.0

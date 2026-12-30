@@ -897,7 +897,6 @@ impl Overlay {
             }
             return Ok(());
         };
-        let is_island = corner == Corner::TopCenter;
         let active: Vec<&NotifIsland> = st.notif_islands.iter().filter(|i| i.shows_on(self.m.id)).collect();
         let active_seqs: Vec<u64> = active.iter().map(|i| i.seq).collect();
         let panels_kids = self.panels.Children()?;
@@ -913,24 +912,23 @@ impl Overlay {
         }
 
         let sh = self.gfx.shared.clone();
-        let bar_top = st.cfg.bar.edge == Edge::Top && self.side == Side::Here;
-        let m = views::island::metrics(st, bar_top);
+        let bar_here = self.side == Side::Here;
+        let m = views::island::metrics(st, st.cfg.bar.edge == Edge::Top && bar_here);
+        let screen_insets = views::island::insets(st, st.cfg.bar.edge, bar_here);
+        let anchor = Metrics::anchor_for(corner);
         let profile = SpeedProfile::of(st.cfg.look.speed);
         let anim = st.cfg.alerts.animation;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let k = self.scale;
-        let top_corner = matches!(corner, Corner::TopLeft | Corner::TopRight);
-        let mut corner_y = 0.0f32;
 
         // Compute the start/exit off-screen rect for any position and animation preset.
         let away_rect = |r: Rect| -> Rect {
             match (corner, anim) {
-                (Corner::TopCenter, smooth_core::config::NoteAnim::Pop) => r,
+                (_, smooth_core::config::NoteAnim::Pop) => r,
                 (Corner::TopCenter, _) => rect(r.x, -r.h - 14.0, r.w, r.h),
                 (Corner::TopLeft | Corner::BottomLeft, smooth_core::config::NoteAnim::Slide) => rect(-r.w - 16.0, r.y, r.w, r.h),
                 (Corner::TopRight | Corner::BottomRight, smooth_core::config::NoteAnim::Slide) => rect(self.ctx.w + 16.0, r.y, r.w, r.h),
-                (_, smooth_core::config::NoteAnim::Pop) => r,
                 (Corner::TopLeft | Corner::TopRight, _) => rect(r.x, r.y - 22.0, r.w, r.h),
                 (Corner::BottomLeft | Corner::BottomRight, _) => rect(r.x, r.y + 22.0, r.w, r.h),
                 _ => r,
@@ -940,17 +938,9 @@ impl Overlay {
         let mut next_entries = Vec::with_capacity(active.len());
         let mut old_entries = std::mem::take(&mut self.notif_islands);
         for (slot, ni) in active.into_iter().enumerate() {
-            let resting_rect = if is_island {
-                let pw = views::island::pill_width(ni, &sh, self.ctx, m);
-                m.shape_at(ni.phase, self.ctx.w, pw, slot).0
-            } else {
-                let card_sz = views::note::size_toast(&sh, &ni.toast);
-                let base = layout::corner(st, self.ctx, corner, card_sz);
-                let y = if top_corner { base.y + corner_y } else { base.y - corner_y };
-                corner_y += card_sz.1 + views::island::CORNER_GAP;
-                rect(base.x, y, card_sz.0, card_sz.1)
-            };
-            // On Exit, every position slides/animates away using the same unified path.
+            let pw = views::island::pill_width(ni, &sh, self.ctx, m);
+            let resting_rect = m.place_at(corner, ni.phase, (self.ctx.w, self.ctx.h), pw, slot, screen_insets).0;
+            // On Exit, every position animates away using the exact same unified path.
             let target_rect = if ni.phase == Phase::Exit { away_rect(resting_rect) } else { resting_rect };
             let what = What::NotifIsland(ni.seq);
             let existing = old_entries.iter().position(|e| e.seq == ni.seq).map(|i| old_entries.remove(i));
@@ -959,14 +949,13 @@ impl Overlay {
                 Some(e) => e,
                 None => {
                     let start_rect = if motion.reduced { resting_rect } else { away_rect(resting_rect) };
-                    let anchor = if is_island { (0.5, 0.0) } else { (0.5, 0.5) };
                     let s = Surface::new(&cx, &self.style, size, &what, start_rect, anchor)?;
                     panels_kids.InsertAtTop(&s.glass.root)?;
                     s.glass.show()?;
                     if !motion.reduced {
                         match anim {
                             smooth_core::config::NoteAnim::Drop => {
-                                let cy = if is_island { 0.0 } else { resting_rect.cy() * k };
+                                let cy = if matches!(corner, Corner::BottomLeft | Corner::BottomRight) { resting_rect.bottom() * k } else { resting_rect.y * k };
                                 s.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: cy, Z: 0.0 })?;
                                 let _ = water_drop(&s.glass.root, profile.drop_in, true);
                                 let _ = fade(&s.glass.root, Some(0.0), 1.0, Duration::from_millis(160), Duration::ZERO);
@@ -1014,7 +1003,7 @@ impl Overlay {
             let paint_dirty = dirty | if phase_changed { views::topic::NOTES } else { 0 };
             entry.surface.update(&cx, &what, target_rect, paint_dirty, spring)?;
 
-            if is_island && slot_changed && !motion.reduced && ni.phase != Phase::Exit {
+            if slot_changed && !motion.reduced && ni.phase != Phase::Exit {
                 let sc = Metrics::stack_scale(slot);
                 let _ = entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: target_rect.y * k, Z: 0.0 });
                 let s_spring = Some(Spring::new(profile.expand_omega, 0.86));
@@ -1030,14 +1019,14 @@ impl Overlay {
                 if let Some(old) = entry.ring.take() {
                     let _ = entry.surface.glass.content.Children()?.Remove(&old.visual);
                 }
-                let (rcx, rcy, rr) = if is_island { m.ring_bounds() } else { views::island::corner_ring_bounds() };
-                let stroke = (if is_island { 2.4 } else { 2.2 } * k).max(1.5);
+                let (rcx, rcy, rr) = m.ring_bounds();
+                let stroke = (2.4 * k).max(1.5);
                 let col = views::island::ring_color(st, &ni.toast.note);
                 let ring = CountdownRing::new(&self.gfx, 0.0, 0.0, rr * k, stroke, col)?;
                 let half = ring.visual.Size()?.X / 2.0;
                 entry.surface.glass.pin_offset(&ring.visual.cast()?, (rcx * k - half).round(), (rcy * k - half).round())?;
                 entry.surface.glass.content.Children()?.InsertAtTop(&ring.visual)?;
-                let delay = if !is_island || motion.reduced || !phase_changed { Duration::ZERO } else { profile.ring_delay };
+                let delay = if motion.reduced || !phase_changed { Duration::ZERO } else { profile.ring_delay };
                 ring.start(ni.hold.saturating_sub(delay), Duration::from_millis(240), delay)?;
                 entry.ring = Some(ring);
             } else if ni.phase == Phase::Collapse && phase_changed {
@@ -1051,7 +1040,7 @@ impl Overlay {
                 if !motion.reduced {
                     match anim {
                         smooth_core::config::NoteAnim::Drop => {
-                            let cy = if is_island { m.top_margin * k } else { resting_rect.cy() * k };
+                            let cy = if matches!(corner, Corner::BottomLeft | Corner::BottomRight) { resting_rect.bottom() * k } else { resting_rect.y * k };
                             entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: cy, Z: 0.0 })?;
                             let _ = water_drop(&entry.surface.glass.root, profile.exit, false);
                             let delay = Duration::from_millis(90).min(profile.exit / 3);

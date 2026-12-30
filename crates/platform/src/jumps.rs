@@ -22,6 +22,11 @@ pub fn read(id: &str) -> Vec<Group> {
         _ => vec![],
     }
 }
+/// Recent projects for apps that Windows doesn't return as Jump List files (Zed, VS Code, Remote Desktop).
+pub fn extra(id: &str, exe: &str) -> Option<Group> {
+    crate::recent::extra_group(id, exe)
+}
+
 /// The files Windows itself remembers for that program, the last one first. Takes a while.
 pub fn recent(id: &str) -> Vec<String> {
     const MOST: u32 = 20;

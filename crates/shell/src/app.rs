@@ -3083,6 +3083,12 @@ impl App {
         jobs::DOCUMENTS.next();
         if let What::Menu(Menu::App(id) | Menu::One(id, _)) = &what {
             self.st.jumps = if self.st.cfg.bar.jumps { smooth_platform::jumps::read(id) } else { vec![] };
+            if self.st.cfg.bar.jumps && !has_recent(&self.st.jumps) {
+                let exe = self.st.app(id).map(|a| a.target.as_str()).unwrap_or_default();
+                if let Some(g) = smooth_platform::jumps::extra(id, exe) {
+                    self.st.jumps.push(g);
+                }
+            }
             if self.st.cfg.bar.jumps && !has_recent(&self.st.jumps) && self.st.app(id).is_some() && smooth_platform::apps::opens_files(id) {
                 jobs::documents(&self.link, id.clone());
             }

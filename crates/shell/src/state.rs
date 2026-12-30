@@ -753,6 +753,7 @@ pub struct State {
     /// Those to choose from, as they were when somebody last wanted to.
     pub adapters: Vec<os::stats::Adapter>,
     pub top: Vec<os::stats::Process>,
+    pub top_colours: smooth_core::parts::Colours,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -979,6 +980,7 @@ impl State {
             traffic: Default::default(),
             adapters: vec![],
             top: vec![],
+            top_colours: Default::default(),
             notes: vec![],
             notes_denied: false,
             unfolded: None,

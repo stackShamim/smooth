@@ -1760,6 +1760,7 @@ impl App {
                 }
                 st.stats = s;
                 if let Some(t) = top {
+                    st.top_colours.list(t.iter().map(|p| p.exe.as_str()));
                     st.top = t;
                 }
                 // A curve always moves on, and a panel shows more than the bar.

@@ -18,7 +18,8 @@ This document defines the rules, architecture, and recurring workflow that **Goo
 
 - **One feature = one branch** (`feat/<slot>-<short-name>`), branched off our current `main`.
 - **Never** `git merge` whole community forks into `main`. Over 80% of forks edit the same hub files (`app.rs`, `config.rs`, `settings.rs`, `state.rs`, `bar.rs`), and 77% are pre-`0.7.0`.
-- **Never** commit `.cache/` or `docs/assets/forks/` (both are in `.gitignore`).
+- **Never** commit `.cache/`, `scratch/`, or `docs/assets/forks/` (all are in `.gitignore`).
+- **Temp scripts & diffs:** Use the repo-local `scratch/` subdirectory (`d:\Github-Contributions\smooth\scratch\`, gitignored) to store and run temporary scripts or downloaded diffs — **not** Antigravity's app-data scratch directory.
 
 ---
 

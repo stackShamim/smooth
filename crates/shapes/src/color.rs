@@ -229,6 +229,15 @@ impl Palette {
             }
         }
     }
+    /// For the parts of a whole, and what is left over. Any two can be told apart, whichever lie side by side, and with red-green blindness too:
+    /// they differ in lightness as well. So they are fixed and have nothing to do with the accent.
+    pub fn parts(&self) -> ([Color; 6], Color) {
+        if self.dark {
+            ([0x017df2, 0xfdccaa, 0x21a257, 0xff80a7, 0xb7affe, 0x20f6f0].map(rgb), rgb(0x75747c))
+        } else {
+            ([0x233ab3, 0xcb6a05, 0x005e12, 0x84165f, 0xa568e6, 0x007e8b].map(rgb), rgb(0x9a99a1))
+        }
+    }
     /// Only the colours of the theme, and nothing that lets the desktop shine through.
     pub fn contrast(c: Contrast) -> Self {
         // People can put together themes of their own, also ones where the highlight is lost on the background.
@@ -335,6 +344,27 @@ mod tests {
         // One made by hand, with a highlight and links nobody could see.
         let p = Palette::contrast(theme([0x000000, 0xffffff, 0x101010, 0x202020, 0x000033]));
         assert_eq!((p.accent, p.on_accent, p.warn), (Color::WHITE, Color::BLACK, Color::WHITE));
+    }
+    #[test]
+    fn parts_are_told_apart() {
+        // OKLab, where the same distance looks the same for all colours; from 0.15 on nobody mixes them up.
+        let lab = |c: &Color| {
+            let [r, g, b] = [c.r, c.g, c.b].map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+            let l = (0.41222 * r + 0.53633 * g + 0.05145 * b).cbrt();
+            let m = (0.21190 * r + 0.68070 * g + 0.10740 * b).cbrt();
+            let s = (0.08830 * r + 0.28172 * g + 0.62998 * b).cbrt();
+            [0.21045 * l + 0.79362 * m - 0.00407 * s, 1.97800 * l - 2.42859 * m + 0.45059 * s, 0.02590 * l + 0.78277 * m - 0.80868 * s]
+        };
+        for (dark, card) in [(true, 0x2f2d38), (false, 0xeae8f0)] {
+            let (all, rest) = Palette::new(dark, rgb(0x7aa2f7), 0.7).parts();
+            for (i, a) in all.iter().enumerate() {
+                assert!(a.contrast(rgb(card)) >= 3.0, "{i} dark {dark}");
+                for b in all[i + 1..].iter().chain([&rest]) {
+                    let d = lab(a).iter().zip(lab(b)).map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
+                    assert!(d > 0.15, "{i} dark {dark}: {d}");
+                }
+            }
+        }
     }
     #[test]
     fn text_is_readable_on_every_accent() {

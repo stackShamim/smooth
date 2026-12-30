@@ -4,6 +4,7 @@
 /.cache/
 /docs/assets/forks/
 /scripts/
+/scratch/
 /vendor/
 __pycache__/
 *.pyc

@@ -3,3 +3,7 @@
 /out/
 /.cache/
 /docs/assets/forks/
+/scripts/
+/vendor/
+__pycache__/
+*.pyc

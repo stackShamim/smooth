@@ -457,10 +457,14 @@ fn service(ui: &mut Ui, r: Rect, maker: &str) -> (Rect, Rect) {
     // The program of that service lends its icon, if it is here.
     let app = st.apps.iter().find(|a| a.name.eq_ignore_ascii_case(maker)).or_else(|| st.apps.iter().find(|a| a.name.starts_with(maker)));
     let icon = h.cut_left(22.0);
-    match app {
-        Some(a) => ui.picture(&IconRef::App(a.id.clone()), icon),
-        None if super::marks::known(maker).is_some() => super::marks::draw(ui.p, maker, icon.center(18.0, 18.0), ui.c.text),
-        None => letter(ui.p, &ui.c, maker, icon),
+    if let Some(key) = crate::icons::ai_key(maker, maker, ui.c.text.luminance() > 0.5) {
+        ui.picture(&IconRef::App(key.into()), icon);
+    } else {
+        match app {
+            Some(a) => ui.picture(&IconRef::App(a.id.clone()), icon),
+            None if super::marks::known(maker).is_some() => super::marks::draw(ui.p, maker, icon.center(18.0, 18.0), ui.c.text),
+            None => letter(ui.p, &ui.c, maker, icon),
+        }
     }
     h.cut_left(9.0);
     (h, q)

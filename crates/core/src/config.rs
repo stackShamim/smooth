@@ -1083,6 +1083,8 @@ pub struct Ai {
     /// Ask Claude Code itself, which starts it for a moment. The same for Codex.
     pub ask_claude: bool,
     pub ask_codex: bool,
+    /// Run `agy usage --json` periodically for Antigravity CLI quotas.
+    pub antigravity: bool,
     /// Read what Orca writes down.
     pub orca: bool,
     /// Read the limits the OpenCode app keeps on this PC.
@@ -1341,6 +1343,7 @@ impl Default for Ai {
             codex: true,
             ask_claude: false,
             ask_codex: false,
+            antigravity: true,
             orca: false,
             opencode: true,
             sources: vec![],

@@ -18,8 +18,45 @@ pub const FACE: &str = "face:";
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
+/// Built-in AI provider logos.
+pub const AI: &str = "ai:";
+
+/// Built-in logo key for known AI providers (Antigravity, Claude, OpenAI/Codex).
+pub fn ai_key(maker: &str, name: &str, dark: bool) -> Option<&'static str> {
+    let m = maker.to_ascii_lowercase();
+    let n = name.to_ascii_lowercase();
+    if m.contains("antigravity") || n.contains("antigravity") {
+        Some("ai:antigravity")
+    } else if m.contains("claude") || m.contains("anthropic") || n.contains("claude") {
+        Some("ai:claude")
+    } else if m.contains("codex") || m.contains("openai") || m.contains("chatgpt") || n.contains("codex") || n.contains("openai") {
+        Some(if dark { "ai:openai:dark" } else { "ai:openai:light" })
+    } else {
+        None
+    }
+}
+
+fn tint(mut p: Pixels, r: u8, g: u8, b: u8) -> Pixels {
+    for q in p.bgra.as_chunks_mut::<4>().0 {
+        let a = q[3] as u32;
+        q[0] = (b as u32 * a / 255) as u8;
+        q[1] = (g as u32 * a / 255) as u8;
+        q[2] = (r as u32 * a / 255) as u8;
+    }
+    p
+}
+
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
+    if let Some(brand) = key.strip_prefix(AI) {
+        return match brand {
+            "antigravity" => image::decode(include_bytes!("../res/antigravity.png"), 64).ok(),
+            "claude" => image::decode(include_bytes!("../res/claude.png"), 64).ok().map(|p| tint(p, 217, 119, 87)),
+            "openai:dark" => image::decode(include_bytes!("../res/openai.png"), 64).ok().map(|p| tint(p, 245, 245, 245)),
+            "openai:light" => image::decode(include_bytes!("../res/openai.png"), 64).ok().map(|p| tint(p, 30, 30, 30)),
+            _ => None,
+        };
+    }
     // Windows cannot look into the pictures that were copied.
     let ours = |p, max| vault::ours(p).then(|| image::decode(&vault::read(p).ok()?, max).ok()).flatten();
     if let Some(p) = key.strip_prefix("preview:") {

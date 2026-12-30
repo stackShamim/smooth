@@ -558,6 +558,8 @@ pub struct Found {
     pub orca: Option<usize>,
     /// The Claude app writes its limits down here.
     pub claude: bool,
+    /// The Antigravity CLI (`agy`) is installed on this PC.
+    pub antigravity: bool,
     /// Accounts in each source of one's own.
     pub own: Vec<usize>,
     /// GitHub Copilot has been used on this PC, and OpenCode.
@@ -580,6 +582,100 @@ pub fn agents(link: &Link, by: Maker) {
         link.send(Msg::Agents(by, all, files));
     });
 }
+/// Where we cache the last reading from `agy usage --json`.
+pub fn antigravity_file() -> PathBuf {
+    data_dir().join("antigravity.json")
+}
+fn agy_exe() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+        let p = PathBuf::from(d).join("agy").join("bin").join("agy.exe");
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join("agy.exe")).find(|p| p.is_file())
+}
+
+static AGY_STATE: Mutex<Option<(Instant, Vec<Plan>)>> = Mutex::new(None);
+static AGY_BUSY: AtomicBool = AtomicBool::new(false);
+const AGY_TTL: Duration = Duration::from_secs(300);
+
+fn antigravity_cached() -> Vec<Plan> {
+    if let Some((_, plans)) = AGY_STATE.lock().unwrap().as_ref() {
+        if !plans.is_empty() {
+            return plans.clone();
+        }
+    }
+    let f = antigravity_file();
+    let Some(text) = os::util::read(&f) else { return vec![] };
+    usage::own(&text, "antigravity", age(&f).unwrap_or(0))
+}
+
+fn run_agy(exe: &Path) -> Option<Vec<Plan>> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let dir = data_dir();
+    std::fs::create_dir_all(&dir).ok()?;
+    let tmp = dir.join("antigravity.tmp");
+    let file = std::fs::File::create(&tmp).ok()?;
+    let mut child = Command::new(exe).args(["usage", "--json"]).stdin(Stdio::null()).stdout(Stdio::from(file)).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW).spawn().ok()?;
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if started.elapsed() < Duration::from_secs(60) => std::thread::sleep(Duration::from_millis(200)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let text = std::fs::read_to_string(&tmp).ok();
+    let _ = std::fs::remove_file(&tmp);
+    if !status.is_some_and(|s| s.success()) {
+        return None;
+    }
+    let text = text?;
+    let plans = usage::own(&text, "antigravity", os::util::now());
+    if plans.is_empty() {
+        return None;
+    }
+    let _ = smooth_core::store::write_atomic(&antigravity_file(), text.as_bytes());
+    Some(plans)
+}
+
+fn refresh_antigravity(exe: PathBuf, link: Link) {
+    if AGY_STATE.lock().unwrap().as_ref().is_some_and(|(at, _)| at.elapsed() < AGY_TTL) {
+        return;
+    }
+    if AGY_BUSY.swap(true, SeqCst) {
+        return;
+    }
+    thread("antigravity", move || {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                AGY_BUSY.store(false, SeqCst);
+            }
+        }
+        let reset = Reset;
+        let plans = run_agy(&exe);
+        let updated = plans.is_some();
+        {
+            let mut state = AGY_STATE.lock().unwrap();
+            let next = plans.unwrap_or_else(|| state.as_ref().map(|(_, old)| old.clone()).unwrap_or_default());
+            *state = Some((Instant::now(), next));
+        }
+        drop(reset);
+        if updated {
+            link.send(Msg::MoreLimits);
+        }
+    });
+}
+
 /// Tells the limits, and asks the programs themselves if what they left is old and somebody would see the answer.
 pub fn limits(link: &Link, cfg: &Ai, by: Audience) {
     let (link, cfg) = (link.clone(), cfg.clone());
@@ -589,6 +685,11 @@ pub fn limits(link: &Link, cfg: &Ai, by: Audience) {
         let asks = [(Who::Claude, cfg.claude && cfg.ask_claude, seen("claude")), (Who::Codex, cfg.codex && cfg.ask_codex, seen("codex"))];
         // Nobody waits for the answers.
         link.send(Msg::Limits(all, found));
+        if cfg.antigravity {
+            if let Some(exe) = agy_exe() {
+                refresh_antigravity(exe, link.clone());
+            }
+        }
         let mut new = false;
         for (who, wanted, seen) in asks {
             if wanted {
@@ -606,6 +707,7 @@ pub fn limits(link: &Link, cfg: &Ai, by: Audience) {
 fn read_limits(cfg: &Ai) -> Option<(Vec<Plan>, Found)> {
     let app = claude_app_file();
     let claude = app.is_some();
+    let antigravity = agy_exe().is_some();
     let mut all = vec![];
     if cfg.claude {
         // An account nobody has used for a month is probably gone.
@@ -627,6 +729,9 @@ fn read_limits(cfg: &Ai) -> Option<(Vec<Plan>, Found)> {
             all.extend(asked.filter(|_| cfg.ask_codex));
         }
     }
+    if cfg.antigravity {
+        all.extend(antigravity_cached());
+    }
     let files = os::agents::limits(cfg.t3);
     let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|t| usage::t3(t)).collect();
     // It reads all accounts together, so one that stayed behind was removed there.
@@ -638,6 +743,7 @@ fn read_limits(cfg: &Ai) -> Option<(Vec<Plan>, Found)> {
         t3: files.map(|_| t3.len()),
         orca: orca.as_ref().map(Vec::len),
         claude,
+        antigravity,
         own: vec![],
         copilot: os::copilot::root().is_some(),
         opencode: os::opencode::database().is_some(),

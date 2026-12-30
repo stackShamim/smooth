@@ -116,6 +116,10 @@ All live bar/panel shots captured on the **main (primary) 1920×1080 screen** vi
 ### `hw-logitech-batt` — Batteries of Devices
 ![Islands settings showing Batteries of devices](assets/verified/hw-logitech-batt/settings.jpg)
 
+### `time-alarms-shutdown` — Alarms & Shut Down Timer Panels
+![Alarms panel live on primary screen](assets/verified/time-alarms-shutdown/alarms-panel.png)
+![Shut down timer panel live on primary screen](assets/verified/time-alarms-shutdown/shutdown-panel.png)
+
 ---
 
 ## Update Protocol (For Future Agent Runs)

@@ -3084,7 +3084,12 @@ impl App {
         if let What::Menu(Menu::App(id) | Menu::One(id, _)) = &what {
             self.st.jumps = if self.st.cfg.bar.jumps { smooth_platform::jumps::read(id) } else { vec![] };
             if self.st.cfg.bar.jumps && !has_recent(&self.st.jumps) {
-                let exe = self.st.app(id).map(|a| a.target.as_str()).unwrap_or_default();
+                let exe = self
+                    .st
+                    .app(id)
+                    .map(|a| a.target.as_str())
+                    .or_else(|| self.st.wins.iter().find(|w| self.st.owner.get(&w.hwnd).map(String::as_str) == Some(id)).map(|w| w.exe.as_str()))
+                    .unwrap_or(id);
                 if let Some(g) = smooth_platform::jumps::extra(id, exe) {
                     self.st.jumps.push(g);
                 }

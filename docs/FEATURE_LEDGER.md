@@ -120,6 +120,9 @@ All live bar/panel shots captured on the **main (primary) 1920×1080 screen** vi
 ![Alarms panel live on primary screen](assets/verified/time-alarms-shutdown/alarms-panel.png)
 ![Shut down timer panel live on primary screen](assets/verified/time-alarms-shutdown/shutdown-panel.png)
 
+### `apps-recent-bt` — Zed Recent Projects in Native Jump List
+![Right-clicking Zed on the bar showing Recent -> Automation](assets/verified/apps-recent-bt/zed-jump-list.png)
+
 ---
 
 ## Update Protocol (For Future Agent Runs)

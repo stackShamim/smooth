@@ -937,9 +937,17 @@ impl Overlay {
 
         let mut next_entries = Vec::with_capacity(active.len());
         let mut old_entries = std::mem::take(&mut self.notif_islands);
+        let center_of = |r: Rect| windows_numerics::Vector3 {
+            X: (r.x + r.w * anchor.0) * k,
+            Y: (r.y + r.h * anchor.1) * k,
+            Z: 0.0,
+        };
+        let orb_anim = matches!(anim, smooth_core::config::NoteAnim::Spring | smooth_core::config::NoteAnim::Drop);
         for (slot, ni) in active.into_iter().enumerate() {
             let pw = views::island::pill_width(ni, &sh, self.ctx, m);
-            let resting_rect = m.place_at(corner, ni.phase, (self.ctx.w, self.ctx.h), pw, slot, screen_insets).0;
+            // Slide and Pop keep the full expanded pill width instead of morphing through a 58px orb.
+            let morph_phase = if orb_anim && !motion.reduced { ni.phase } else { Phase::Expanded };
+            let resting_rect = m.place_at(corner, morph_phase, (self.ctx.w, self.ctx.h), pw, slot, screen_insets).0;
             // On Exit, every position animates away using the exact same unified path.
             let target_rect = if ni.phase == Phase::Exit { away_rect(resting_rect) } else { resting_rect };
             let what = What::NotifIsland(ni.seq);
@@ -955,16 +963,15 @@ impl Overlay {
                     if !motion.reduced {
                         match anim {
                             smooth_core::config::NoteAnim::Drop => {
-                                let cy = if matches!(corner, Corner::BottomLeft | Corner::BottomRight) { resting_rect.bottom() * k } else { resting_rect.y * k };
-                                s.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: cy, Z: 0.0 })?;
+                                s.glass.root.SetCenterPoint(center_of(resting_rect))?;
                                 let _ = water_drop(&s.glass.root, profile.drop_in, true);
                                 let _ = fade(&s.glass.root, Some(0.0), 1.0, Duration::from_millis(160), Duration::ZERO);
                             }
                             smooth_core::config::NoteAnim::Spring => {
-                                s.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: resting_rect.cy() * k, Z: 0.0 })?;
-                                let sc = Some(Spring::new(profile.drop_omega * 0.9, 0.82));
-                                let _ = go(&s.glass.root, h!("Scale.X"), Some(0.92), 1.0, sc, Duration::ZERO);
-                                let _ = go(&s.glass.root, h!("Scale.Y"), Some(0.92), 1.0, sc, Duration::ZERO);
+                                s.glass.root.SetCenterPoint(center_of(target_rect))?;
+                                let sc = Some(Spring::new(profile.drop_omega * 0.95, 0.92));
+                                let _ = go(&s.glass.root, h!("Scale.X"), Some(0.94), 1.0, sc, Duration::ZERO);
+                                let _ = go(&s.glass.root, h!("Scale.Y"), Some(0.94), 1.0, sc, Duration::ZERO);
                                 let _ = fade(&s.glass.root, Some(0.0), 1.0, Duration::from_millis(160), Duration::ZERO);
                             }
                             smooth_core::config::NoteAnim::Slide => {
@@ -986,7 +993,7 @@ impl Overlay {
                     Phase::Exit => Spring::new(profile.exit_omega * 1.15, 0.94),
                     _ => Spring::new(profile.expand_omega, 0.92),
                 },
-                smooth_core::config::NoteAnim::Pop => Spring::new(profile.expand_omega * 1.1, 0.88),
+                smooth_core::config::NoteAnim::Pop => Spring::new(profile.expand_omega * 1.1, 0.90),
                 smooth_core::config::NoteAnim::Drop => match ni.phase {
                     Phase::DropIn => Spring::new(profile.drop_omega, 0.78),
                     Phase::Expanded => Spring::new(profile.expand_omega, 0.80),
@@ -994,10 +1001,10 @@ impl Overlay {
                     Phase::Exit => Spring::new(profile.exit_omega, 0.92),
                 },
                 smooth_core::config::NoteAnim::Spring => match ni.phase {
-                    Phase::DropIn => Spring::new(profile.drop_omega * 0.9, 0.82),
-                    Phase::Expanded => Spring::new(profile.expand_omega * 0.95, 0.80),
-                    Phase::Collapse => Spring::new(profile.collapse_omega, 0.90),
-                    Phase::Exit => Spring::new(profile.exit_omega * 1.1, 0.90),
+                    Phase::DropIn => Spring::new(profile.drop_omega * 0.95, 0.92),
+                    Phase::Expanded => Spring::new(profile.expand_omega, 0.90),
+                    Phase::Collapse => Spring::new(profile.collapse_omega, 0.92),
+                    Phase::Exit => Spring::new(profile.exit_omega * 1.1, 0.94),
                 },
             });
             let paint_dirty = dirty | if phase_changed { views::topic::NOTES } else { 0 };
@@ -1005,8 +1012,8 @@ impl Overlay {
 
             if slot_changed && !motion.reduced && ni.phase != Phase::Exit {
                 let sc = Metrics::stack_scale(slot);
-                let _ = entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: target_rect.cx() * k, Y: target_rect.y * k, Z: 0.0 });
-                let s_spring = Some(Spring::new(profile.expand_omega, 0.86));
+                let _ = entry.surface.glass.root.SetCenterPoint(center_of(target_rect));
+                let s_spring = Some(Spring::new(profile.expand_omega, 0.92));
                 let _ = go(&entry.surface.glass.root, h!("Scale.X"), None, sc, s_spring, Duration::ZERO);
                 let _ = go(&entry.surface.glass.root, h!("Scale.Y"), None, sc, s_spring, Duration::ZERO);
             }
@@ -1026,7 +1033,7 @@ impl Overlay {
                 let half = ring.visual.Size()?.X / 2.0;
                 entry.surface.glass.pin_offset(&ring.visual.cast()?, (rcx * k - half).round(), (rcy * k - half).round())?;
                 entry.surface.glass.content.Children()?.InsertAtTop(&ring.visual)?;
-                let delay = if motion.reduced || !phase_changed { Duration::ZERO } else { profile.ring_delay };
+                let delay = if motion.reduced || !phase_changed || !orb_anim { Duration::ZERO } else { profile.ring_delay };
                 ring.start(ni.hold.saturating_sub(delay), Duration::from_millis(240), delay)?;
                 entry.ring = Some(ring);
             } else if ni.phase == Phase::Collapse && phase_changed {
@@ -1040,24 +1047,23 @@ impl Overlay {
                 if !motion.reduced {
                     match anim {
                         smooth_core::config::NoteAnim::Drop => {
-                            let cy = if matches!(corner, Corner::BottomLeft | Corner::BottomRight) { resting_rect.bottom() * k } else { resting_rect.y * k };
-                            entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: cy, Z: 0.0 })?;
-                            let _ = water_drop(&entry.surface.glass.root, profile.exit, false);
-                            let delay = Duration::from_millis(90).min(profile.exit / 3);
-                            let _ = fade(&entry.surface.glass.root, None, 0.0, profile.exit.saturating_sub(delay).max(Duration::from_millis(100)), delay);
+                            entry.surface.glass.root.SetCenterPoint(center_of(resting_rect))?;
+                            let _ = water_drop(&entry.surface.glass.root, profile.exit.mul_f32(0.78), false);
+                            let delay = profile.exit.mul_f32(0.40);
+                            let _ = fade(&entry.surface.glass.root, None, 0.0, profile.exit.mul_f32(0.60).max(Duration::from_millis(90)), delay);
                         }
                         smooth_core::config::NoteAnim::Spring => {
-                            entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: resting_rect.cy() * k, Z: 0.0 })?;
-                            let sc = Some(Spring::new(profile.exit_omega * 1.1, 0.90));
-                            let _ = go(&entry.surface.glass.root, h!("Scale.X"), None, 0.92, sc, Duration::ZERO);
-                            let _ = go(&entry.surface.glass.root, h!("Scale.Y"), None, 0.92, sc, Duration::ZERO);
+                            entry.surface.glass.root.SetCenterPoint(center_of(target_rect))?;
+                            let sc = Some(Spring::new(profile.exit_omega * 1.1, 0.94));
+                            let _ = go(&entry.surface.glass.root, h!("Scale.X"), None, 0.94, sc, Duration::ZERO);
+                            let _ = go(&entry.surface.glass.root, h!("Scale.Y"), None, 0.94, sc, Duration::ZERO);
                             let _ = fade(&entry.surface.glass.root, None, 0.0, profile.exit.saturating_sub(Duration::from_millis(40)).max(Duration::from_millis(120)), Duration::ZERO);
                         }
                         smooth_core::config::NoteAnim::Slide => {
                             let _ = fade(&entry.surface.glass.root, None, 0.0, Duration::from_millis(160), Duration::ZERO);
                         }
                         smooth_core::config::NoteAnim::Pop => {
-                            entry.surface.glass.root.SetCenterPoint(windows_numerics::Vector3 { X: resting_rect.cx() * k, Y: resting_rect.cy() * k, Z: 0.0 })?;
+                            entry.surface.glass.root.SetCenterPoint(center_of(target_rect))?;
                             let sc = Some(Spring::new(profile.exit_omega * 1.1, 0.92));
                             let _ = go(&entry.surface.glass.root, h!("Scale.X"), None, 0.94, sc, Duration::ZERO);
                             let _ = go(&entry.surface.glass.root, h!("Scale.Y"), None, 0.94, sc, Duration::ZERO);

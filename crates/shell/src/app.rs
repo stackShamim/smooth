@@ -1032,9 +1032,15 @@ impl App {
             Tick::NotifIsland => {
                 let now = Instant::now();
                 let speed = self.st.cfg.look.speed;
+                let orb_anim = matches!(self.st.cfg.alerts.animation, smooth_core::config::NoteAnim::Spring | smooth_core::config::NoteAnim::Drop);
+                let reduced = self.motion.reduced;
                 self.st.notif_islands.retain_mut(|ni| {
                     if ni.until <= now {
-                        if let Some((next, dur)) = ni.phase.next(ni.hold, speed) {
+                        if !orb_anim && ni.phase == smooth_core::island::Phase::Expanded && !reduced {
+                            ni.phase = smooth_core::island::Phase::Exit;
+                            ni.until = now + smooth_core::island::SpeedProfile::of(speed).exit;
+                            true
+                        } else if let Some((next, dur)) = ni.phase.next(ni.hold, speed) {
                             ni.phase = next;
                             ni.until = now + dur;
                             true
@@ -3405,6 +3411,7 @@ impl App {
         let monitor = self.teller();
         let now = Instant::now();
         let profile = SpeedProfile::of(self.st.cfg.look.speed);
+        let orb_anim = matches!(self.st.cfg.alerts.animation, smooth_core::config::NoteAnim::Spring | smooth_core::config::NoteAnim::Drop);
         for existing in &mut self.st.notif_islands {
             if existing.phase == Phase::DropIn {
                 existing.phase = Phase::Expanded;
@@ -3413,16 +3420,19 @@ impl App {
         }
         self.st.notif_seq += 1;
         let seq = self.st.notif_seq;
-        let (phase, until) = if self.motion.reduced { (Phase::Expanded, now + hold) } else { (Phase::DropIn, now + profile.drop_in) };
+        let (phase, until) = if self.motion.reduced || !orb_anim { (Phase::Expanded, now + hold) } else { (Phase::DropIn, now + profile.drop_in) };
         self.st.notif_islands.insert(0, NotifIsland { toast, phase, until, hold, monitor, seq });
         let mut live = 0usize;
         for ni in &mut self.st.notif_islands {
             if matches!(ni.phase, Phase::DropIn | Phase::Expanded) {
                 live += 1;
                 if live > MAX_STACK {
-                    if !self.motion.reduced {
+                    if !self.motion.reduced && orb_anim {
                         ni.phase = Phase::Collapse;
                         ni.until = now + profile.collapse;
+                    } else if !self.motion.reduced {
+                        ni.phase = Phase::Exit;
+                        ni.until = now + profile.exit;
                     } else {
                         ni.phase = Phase::Exit;
                         ni.until = now;

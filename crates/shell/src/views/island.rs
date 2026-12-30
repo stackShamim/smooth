@@ -96,11 +96,13 @@ pub fn draw(ui: &mut Ui, seq: u64) {
         To::Update => Act::Open(What::Update),
     };
     let label = format!("{}: {}. {}", n.app, n.title, n.body);
-    let s = ui.spot(a, &label, a.h / 2.0, act);
+    let r = super::radius(st, &What::NotifIsland(seq), (a.w, a.h));
+    let s = ui.spot(a, &label, r, act);
     s.alt = Act::IslandDismiss(seq);
     s.detail = tr("Notifications").into();
 
-    if ni.phase.is_orb() {
+    let orb_morph = matches!(st.cfg.alerts.animation, smooth_core::config::NoteAnim::Spring | smooth_core::config::NoteAnim::Drop);
+    if orb_morph && ni.phase.is_orb() {
         super::note::face(ui, &ni.toast, a);
         return;
     }

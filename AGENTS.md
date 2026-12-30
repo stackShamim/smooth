@@ -85,7 +85,7 @@ Before merging any feature branch into `main` or marking a ledger row `Ported`:
 4. `cargo build --profile fast` (outputs `target/fast/stacked.exe` and `target/fast/stackedctl.exe`)
 5. **Live per-feature visual verification via `/wingmode`:**
    - **Always stop any old running instance first** (`stacked.exe --quit`, wait 2s) so the single-instance mutex never leaves an older build running when launching the new exe.
-   - Launch `stacked.exe --try` in a persistent daemon session (`Start-Process -FilePath "...\target\fast\stacked.exe" -ArgumentList "--try" -Wait` with `IsDaemon: true`) so the shell job object does not kill it early.
+   - Install/update and launch the build with **`--install`** (instead of `--try`) in a persistent daemon session (`Start-Process -FilePath "...\target\fast\stacked.exe" -ArgumentList "--install" -Wait` with `IsDaemon: true`) so the shell job object does not kill it early.
    - **Always open/verify on the main (primary) screen** (not a secondary monitor). On multi-monitor setups, check `wingmode` screenshot dimensions (`1456×819` landscape = primary; `819×1456` portrait = secondary) and interact with the primary monitor's bar directly.
    - **Capture ALL related surfaces of every feature** — not just the Settings page! Include the bar island, open panel/card, Start/Home integration, active/toggled state, and CLI output where applicable.
    - Capture each screenshot via `wingmode:look` (`screenshot: true`), open and inspect it directly (`read_file`), and **cross-match** what is visible against the feature's spec (zero clipping, overlap, missing labels, or regressions; Windows taskbar untouched).
@@ -112,7 +112,7 @@ Slot: <FEATURE_LEDGER slot id, e.g. ai-opencode>
 Source: <owner/repo@<short-sha> (for ported features/fixes)>
 Cargo-Flag: <feature flag or core>
 Impact: <binary size delta / idle CPU / background threads, if relevant>
-Verified: <commands run, e.g. cargo fmt --check, cargo test --workspace, stacked --try>
+Verified: <commands run, e.g. cargo fmt --check, cargo test --workspace, stacked --install>
 ```
 
 - **Allowed `<type>` values:** `feat`, `fix`, `refactor`, `perf`, `docs`, `chore`, `build`, `ci`, `test`, `sync` (for upstream rebases), `rebrand`.

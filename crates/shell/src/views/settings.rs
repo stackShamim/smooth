@@ -1275,9 +1275,9 @@ fn ai(l: &mut List) {
         c.ai.codex |= c.ai.ask_codex;
     });
     if st.found.opencode_limits {
-        l.toggle("OpenCode", tr("Reads the limit of its free models and Go usage from this PC"), cfg.ai.opencode, |c| c.ai.opencode ^= true);
+        l.toggle("OpenCode", "Reads the limit of its free models and Go usage from this PC", cfg.ai.opencode, |c| c.ai.opencode ^= true);
     } else {
-        l.row("OpenCode", tr("Not on this PC. It shows the limit of its free models and Go usage"), 0.0);
+        l.row("OpenCode", "Not on this PC. It shows the limit of its free models and Go usage", 0.0);
     }
     if cfg.ai.antigravity || st.found.antigravity {
         let sub = if cfg.ai.antigravity { "agy usage --json" } else { tr("Nothing is read") };

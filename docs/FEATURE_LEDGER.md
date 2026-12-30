@@ -23,13 +23,13 @@ Living single source of truth tracking every evaluated feature slot, chosen winn
 
 | Slot | Feature | Winner Fork | Ref / SHA | Competing / Duplicate Forks | Cargo Flag | Status |
 |---|---|---|---|---|---|---|
-| `ai-opencode` | OpenCode AI plan limits | `ridvanaslan0/smooth` | `049f601` (behind 0) | `atostivint/smooth` | core | Planned |
-| `search-everything` | Everything advanced search & sorting | `rhurta/smooth` | 1 commit (behind 0) | `damian5602`, `IcekingJason/Velour` | core | Planned |
-| `bar-window-marks` | Multi-window marks + static marquee pill | `simai1/smooth` | 3 commits (behind 0) | — | core | Planned |
-| `ai-antigravity` | Antigravity CLI auto-poll & provider logos | `Notme08/smooth` | 1 commit (behind 3) | `GaBoron`, `ahmthn`, `callmedinh-bmt`, `AledSouza`, `ihyeonjun`, `Mavenara`, `MaTaReaL`, `sev7eny` | core | Planned |
-| `bar-desktop-drag` | Desktop toggle + overflow drag + multi-mon cleanup | `TuYun0906/smooth` | 1 commit (behind 3) | — | core | Planned |
-| `cli-smoothctl` | `smoothctl` CLI for scripts & AI agents | `qarlus/smooth` | `crates/ctl` | — | `feat-ctl` | Planned |
-| `hw-nitrosense` | Acer NitroSense profile switcher | `LocketX/smooth-acer-nitrosense` | `crates/nitro` (behind 0) | — | `feat-nitro` | Planned |
+| `ai-opencode` | OpenCode AI plan limits | `ridvanaslan0/smooth` | `049f601` (`d274a9a`) | `atostivint/smooth` | core | Ported |
+| `search-everything` | Everything advanced search & sorting | `rhurta/smooth` | 1 commit (`910da49`) | `damian5602`, `IcekingJason/Velour` | core | Ported |
+| `bar-window-marks` | Multi-window marks + static marquee pill | `simai1/smooth` | `bar.rs` hunks (`6cc1207`) | — | core | Ported |
+| `ai-antigravity` | Antigravity CLI auto-poll & provider logos | `Notme08/smooth` | 1 commit (`79cc60e`) | `GaBoron`, `ahmthn`, `callmedinh-bmt`, `AledSouza`, `ihyeonjun`, `Mavenara`, `MaTaReaL`, `sev7eny` | core | Ported |
+| `bar-desktop-drag` | Desktop toggle + overflow drag + multi-mon cleanup | `TuYun0906/smooth` | 1 commit (`5f20756`) | — | core | Ported |
+| `cli-smoothctl` | `stackedctl` CLI for scripts & AI agents | `qarlus/smooth` | `55496fd` (`crates/ctl`) | — | core (`stacked-ctl`) | Ported |
+| `hw-nitrosense` | Acer NitroSense profile switcher | `LocketX/smooth-acer-nitrosense` | `crates/nitro` (behind 0) | — | `feat-nitro` | Rejected (skipped) |
 
 ---
 

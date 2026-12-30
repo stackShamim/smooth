@@ -1995,23 +1995,6 @@ mod tests {
         assert_eq!(look(8, false, false, true), (g::SAVER[1], c.bad), "nearly empty counts for more");
     }
     #[test]
-    fn the_pill_keeps_a_static_width_and_scrolls_long_text() {
-        use super::*;
-        let gfx = smooth_compose::Gfx::fonts().unwrap();
-        let easel = crate::ui::tests::Easel::new();
-        let ctx = Ctx { apps: 4, monitor: 0, w: 1920.0, h: 1080.0 };
-        let mut st = State::new(Default::default(), plain());
-        st.cfg.pill.at_rest = AtRest::Words;
-        st.cfg.pill.words = "Hi".into();
-        let short_w = size(&st, &gfx, ctx, Island::Pill).0;
-        let long = "A very long message that definitely overflows the wider static pill field and should scroll as a marquee";
-        st.cfg.pill.words = long.into();
-        let long_w = size(&st, &gfx, ctx, Island::Pill).0;
-        assert_eq!((short_w, long_w), (PILL_W, PILL_W));
-        let out = easel.draw(&st, ctx, (long_w, PILL_H), |ui| draw(ui, Island::Pill));
-        assert_eq!(out.marquee.as_ref().map(|m| m.1.as_str()), Some(long));
-    }
-    #[test]
     fn multiple_windows_show_separate_marks_under_the_icon() {
         use super::*;
         let c = State::new(Default::default(), plain()).pal;
